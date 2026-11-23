@@ -33,7 +33,7 @@ A local companion app that makes brand-consistent marketing assets (Instagram Po
 - Wordmark "DIGITAL" stands in for a logo. Sub-teams only; no club-wide meeting.
 - Customers bring their own keys: Anthropic and OpenAI required; Google optional (fallback judge, after B6).
 - Conflict 5, option B: Adobe-touched assets go to human review only; no AI judge, no vendor previews. Stage 1 local hints allowed on those assets, never into the judge path.
-- Conflict 4: Codex primary judge; Gemini fallback only with a Google key and after B6; until then a same-vendor Claude fallback, flagged.
+- Conflict 4 (owner, 2026-11-23): Claude primary stage 2 judge (`judge.py`), same-vendor, logged; Codex backup gated until B6 (`STAGE2_CODEX_BACKUP=1`); Gemini off until B6.
 - Antigravity excluded from every runtime path (verify clause 6 verbatim).
 - PhotoCraft/FilmCraft (storytold, Apache-2.0, self-declared clean room): Phase 2 optional adapter only, after three gates. Not in MVP.
 - Budget default $10 per package, customer-settable.

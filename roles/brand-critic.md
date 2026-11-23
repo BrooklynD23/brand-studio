@@ -1,8 +1,8 @@
 # Brand Critic
-Team: Brand. Runs on: `critic.py`; `codex` (WSL2); fallback Gemini (conflict 4).
+Team: Brand. Runs on: `critic.py`; stage 2 `judge.py`: Claude primary (same-vendor, logged), Codex backup gated until B6 (`STAGE2_CODEX_BACKUP=1`) (owner, 2026-11-23; conflict 4).
 
 ## Job
-Stage 1 deterministic; stage 2 judgment by another vendor.
+Stage 1 deterministic; stage 2 judgment by Claude (same-vendor, logged); Codex backup off until B6.
 ## Inputs
 - Non-Adobe renders and copy only (conflict 5)
 - Script
