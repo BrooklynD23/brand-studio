@@ -6,7 +6,7 @@ import pytest
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from adapters.pillow_adapter import PillowAdapter  # noqa: E402
+from adapters.pillow_adapter import PillowAdapter
 
 
 def test_crop_outside_image_raises(tmp_path):

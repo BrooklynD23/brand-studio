@@ -1,0 +1,12 @@
+{
+  "_note": "Test fixture, not the signed-off DIGITAL profile (B4 wizard not built). Values from scope section 6; ranges are guesses.",
+  "name": "DIGITAL",
+  "wordmark": "DIGITAL",
+  "palette": ["#ffffff", "#000000", "#f5f5f7", "#161617", "#1d1d1f", "#6e6e73", "#a1a1a6", "#d2d2d7", "#424245",
+              "#d8412f", "#b3321f", "#ef6a55", "#60c2ff", "#b28fef", "#68d7a1"],
+  "palette_max_distance": 60,
+  "palette_min_share": 0.10,
+  "brightness_range": [40, 220],
+  "saturation_range": [0, 180],
+  "banned_facts": ["6 layers", "six layers"]
+}

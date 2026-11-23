@@ -8,8 +8,8 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from adapters.pillow_adapter import PillowAdapter  # noqa: E402
-from bridge.tasks import claim_task, finish_task  # noqa: E402
+from adapters.pillow_adapter import PillowAdapter
+from bridge.tasks import claim_task, finish_task
 
 
 def test_claim_edit_finish(tmp_path):
@@ -32,3 +32,11 @@ def test_claim_edit_finish(tmp_path):
     done = finish_task(tmp_path, "T-001.json", {"output": str(out)})
     assert json.loads(done.read_text())["status"] == "done"
     assert not (tmp_path / "tasks/claimed/T-001.json").exists()
+
+
+def test_claim_and_finish_create_their_folders(tmp_path):
+    """Regression: a missing tasks/claimed/ made claim_task return None as if another worker won."""
+    (tmp_path / "tasks/inbox").mkdir(parents=True)
+    (tmp_path / "tasks/inbox/T-002.json").write_text(json.dumps({"id": "T-002"}))
+    assert claim_task(tmp_path, "T-002.json")["id"] == "T-002"
+    assert finish_task(tmp_path, "T-002.json", {}).parent.name == "done"
