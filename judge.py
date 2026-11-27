@@ -10,6 +10,7 @@ import os
 import re
 import subprocess
 import tempfile
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -98,9 +99,11 @@ def _parse_verdict(raw: object, who: str) -> dict:
     return raw
 
 
-def _run(cmd: list[str], prompt: str, cwd: Path, timeout: int, who: str) -> str:
+def _run(cmd: list[str], prompt: str, cwd: Path, timeout: int, who: str,
+         env: Mapping[str, str] | None = None) -> str:
     try:
-        out = subprocess.run(cmd, check=False, input=prompt, capture_output=True, text=True, cwd=cwd, timeout=timeout)
+        out = subprocess.run(cmd, check=False, input=prompt, capture_output=True, text=True, cwd=cwd, timeout=timeout,
+                             env=dict(env) if env else None)  # None: inherit (runtime); calibration passes a minimal env
     except subprocess.TimeoutExpired as e:
         raise Stage2Error(f"{who} timed out after {timeout}s") from e
     except OSError as e:
@@ -120,7 +123,8 @@ def call_claude(prompt: str, workdir: Path) -> Verdict:
     # (permission_denials), so the judge sees only its copy of the render. Re-check after CLI updates.
     if os.environ.get("ANTHROPIC_API_KEY"):
         cmd.insert(2, "--bare")  # API-key auth (production): skip hooks entirely; --bare ignores OAuth
-    stdout = _run(cmd, prompt, workdir, settings.get("judge.timeout_s"), "claude")
+    env = {k: v for k, v in os.environ.items() if k != "OPENAI_API_KEY"}  # claude never needs the Codex key
+    stdout = _run(cmd, prompt, workdir, settings.get("judge.timeout_s"), "claude", env)
     try:
         env = json.loads(stdout)
     except json.JSONDecodeError as e:
@@ -137,7 +141,7 @@ def call_claude(prompt: str, workdir: Path) -> Verdict:
     return Verdict(v["pass"], tuple(v["reasons"]), "claude", model, same_vendor=True, cost_usd=cost)
 
 
-def call_codex(prompt: str, workdir: Path, image: Path | None) -> Verdict:
+def call_codex(prompt: str, workdir: Path, image: Path | None, env: Mapping[str, str] | None = None) -> Verdict:
     schema_path, out_path = workdir / "verdict.schema.json", workdir / "verdict.out.json"
     schema_path.write_text(json.dumps(VERDICT_SCHEMA))
     cmd = [os.environ.get("CODEX_BIN", "codex"), "exec"]
@@ -145,7 +149,7 @@ def call_codex(prompt: str, workdir: Path, image: Path | None) -> Verdict:
         cmd += ["-i", str(image)]  # first: -i takes several files, the next flag ends the list
     cmd += ["--json", "--ephemeral", "--ignore-user-config", "-s", "read-only", "-C", str(workdir),
             "--output-schema", str(schema_path), "-o", str(out_path), "-"]
-    _run(cmd, prompt, workdir, CODEX_TIMEOUT_S, "codex")
+    _run(cmd, prompt, workdir, CODEX_TIMEOUT_S, "codex", env)
     try:
         v = _parse_verdict(json.loads(out_path.read_text()), "codex")
     except (OSError, json.JSONDecodeError) as e:
