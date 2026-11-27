@@ -67,11 +67,18 @@ def _write_exclusive(path: Path, data: str) -> Path:
     return path
 
 
+TASK_FOLDERS = ("inbox", "claimed", "done", "passed", "human")
+
+
+def _refuse_existing(root: Path, task_id: str, skip: tuple[str, ...] = ()) -> None:
+    """ValueError if tasks/<folder>/<task_id>.json exists in any folder not in skip."""
+    for d in TASK_FOLDERS:
+        if d not in skip and (root / "tasks" / d / f"{task_id}.json").exists():
+            raise ValueError(f"task {task_id} already exists")
+
+
 def write_task(root: Path, task: dict) -> Path:
     """Validate, then atomically write tasks/inbox/<id>.json. Refuse an id seen in any stage."""
     validate_task(task)
-    name = f"{task['id']}.json"
-    for d in ("inbox", "claimed", "done", "passed", "human"):
-        if (root / "tasks" / d / name).exists():
-            raise ValueError(f"task {task['id']} already exists")
-    return _write_exclusive(root / "tasks" / "inbox" / name, json.dumps(task, indent=2))
+    _refuse_existing(root, task["id"])
+    return _write_exclusive(root / "tasks" / "inbox" / f"{task['id']}.json", json.dumps(task, indent=2))

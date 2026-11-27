@@ -4,10 +4,12 @@ import json
 import re
 from pathlib import Path
 
-from bridge.tasks import _write_exclusive, validate_task, write_task
+from bridge.tasks import _refuse_existing, _write_exclusive, validate_task, write_task
 
 
 def _put(root: Path, folder: str, task: dict) -> Path:
+    # the task being routed sits in claimed/, or done/ once finish_task ran (test_flow does that)
+    _refuse_existing(root, task["id"], skip=("claimed", "done"))
     return _write_exclusive(root / "tasks" / folder / f"{task['id']}.json", json.dumps(task, indent=2))
 
 
@@ -16,6 +18,12 @@ def _check_critic(c: dict) -> None:
           and isinstance(c.get("reasons"), list) and all(isinstance(r, str) for r in c["reasons"]))
     if not ok:
         raise ValueError("invalid critic verdict")
+
+
+def route_human(root: Path, task: dict, reason: str) -> Path:
+    """Send a task straight to the human queue with one reason (no verdict to route)."""
+    validate_task(task)
+    return _put(root, "human", {**task, "status": "human_queue", "reasons": [reason]})
 
 
 def route_review(root: Path, task: dict, critic: dict) -> Path:
@@ -37,6 +45,7 @@ def route_review(root: Path, task: dict, critic: dict) -> Path:
             "adobe_touched": False,
             "reasons": list(critic["reasons"]),
             "parent": task["id"],
+            "critic": critic,
         }
         return write_task(root, rework)
-    return _put(root, "human", {**task, "status": "human_queue", "reasons": critic["reasons"]})
+    return _put(root, "human", {**task, "status": "human_queue", "reasons": critic["reasons"], "critic": critic})

@@ -74,7 +74,7 @@ def test_claude_verdict_parsed_same_vendor(fakes, monkeypatch):
     claude_says(monkeypatch, {"pass": True, "reasons": ["on palette"]})
     v = judge.run_stage2(TASK, PROFILE, PASS1, image=img, text="Built by students")
     assert v == {"stage": 2, "pass": True, "reasons": ["on palette"], "judge": "claude",
-                 "model": judge.CLAUDE_MODEL, "same_vendor": True, "fallback_used": False}
+                 "model": judge.CLAUDE_MODEL, "same_vendor": True, "fallback_used": False, "cost_usd": 0.14}
     assert calls(log) == ["claude"]
 
 

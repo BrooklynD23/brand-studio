@@ -2,7 +2,7 @@
 
 Owner decision 2026-11-23: Claude is the primary judge (same vendor as the team, logged
 same_vendor=true). Codex is the backup, off until B6 (OpenAI data terms) is read; turn it on
-with STAGE2_CODEX_BACKUP=1. Adobe-touched assets never reach this module (scope conflict 5).
+with judge.codex_backup in config/studio.json (STAGE2_CODEX_BACKUP=1 is an alias). Adobe-touched assets never reach this module (scope conflict 5).
 """
 import json
 import logging
@@ -16,15 +16,15 @@ from pathlib import Path
 import jsonschema
 
 from bridge.review import _check_critic
+from studio import settings
 
 log = logging.getLogger(__name__)
 
-CLAUDE_MODEL = "claude-opus-5-5"
-CLAUDE_TIMEOUT_S = 180
-CLAUDE_BUDGET_USD = "0.50"
+# Model, timeout, budget and the Codex gate are runtime settings (studio/settings.py, week 3 WP1), read per call.
+CLAUDE_MODEL = settings.defaults()["judge"]["model"]  # default only; the live value is settings.get("judge.model")
 CODEX_MODEL = "codex-default"  # ponytail: no -m flag, Codex uses its default; pin one after B6 and a live call
 CODEX_TIMEOUT_S = 300
-CODEX_GATE_ENV = "STAGE2_CODEX_BACKUP"
+CODEX_GATE_ENV = settings.CODEX_ALIAS_ENV
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")  # allowlist: the suffix names the copied file
 VERDICT_SCHEMA = {
     "type": "object",
@@ -54,10 +54,12 @@ class Verdict:
     model: str
     same_vendor: bool
     fallback_used: bool = False
+    cost_usd: float | None = None  # host-added from the CLI envelope (D5), never model output
 
     def to_dict(self) -> dict:
-        return {"stage": 2, "pass": self.passed, "reasons": list(self.reasons), "judge": self.judge,
-                "model": self.model, "same_vendor": self.same_vendor, "fallback_used": self.fallback_used}
+        d = {"stage": 2, "pass": self.passed, "reasons": list(self.reasons), "judge": self.judge,
+             "model": self.model, "same_vendor": self.same_vendor, "fallback_used": self.fallback_used}
+        return d if self.cost_usd is None else {**d, "cost_usd": self.cost_usd}
 
 
 def build_prompt(task: dict, profile: dict, text: str | None, image_file: str | None,
@@ -92,15 +94,16 @@ def _run(cmd: list[str], prompt: str, cwd: Path, timeout: int, who: str) -> str:
 
 
 def call_claude(prompt: str, workdir: Path) -> Verdict:
-    cmd = [os.environ.get("CLAUDE_BIN", "claude"), "-p", "--model", CLAUDE_MODEL, "--output-format", "json",
+    model = settings.get("judge.model")
+    cmd = [os.environ.get("CLAUDE_BIN", "claude"), "-p", "--model", model, "--output-format", "json",
            "--json-schema", json.dumps(VERDICT_SCHEMA), "--strict-mcp-config", "--no-session-persistence",
-           "--max-budget-usd", CLAUDE_BUDGET_USD, "--setting-sources", "project",  # no user hooks/settings
+           "--max-budget-usd", str(settings.get("judge.budget_usd")), "--setting-sources", "project",  # no user hooks/settings
            "--tools", "Read"]  # prompt on stdin: --tools takes several values
     # Checked 2026-11-23 (claude 2.1.330, OAuth): in -p mode a Read outside workdir is denied
     # (permission_denials), so the judge sees only its copy of the render. Re-check after CLI updates.
     if os.environ.get("ANTHROPIC_API_KEY"):
         cmd.insert(2, "--bare")  # API-key auth (production): skip hooks entirely; --bare ignores OAuth
-    stdout = _run(cmd, prompt, workdir, CLAUDE_TIMEOUT_S, "claude")
+    stdout = _run(cmd, prompt, workdir, settings.get("judge.timeout_s"), "claude")
     try:
         env = json.loads(stdout)
     except json.JSONDecodeError as e:
@@ -108,8 +111,10 @@ def call_claude(prompt: str, workdir: Path) -> Verdict:
     if not isinstance(env, dict) or env.get("is_error") or env.get("subtype") != "success":
         raise Stage2Error(f"claude reported an error: {str(env)[:300]}")
     v = _parse_verdict(env.get("structured_output"), "claude")
-    log.info("stage2 claude pass=%s cost_usd=%s same_vendor=true", v["pass"], env.get("total_cost_usd"))
-    return Verdict(v["pass"], tuple(v["reasons"]), "claude", CLAUDE_MODEL, same_vendor=True)
+    cost = env.get("total_cost_usd")
+    cost = float(cost) if isinstance(cost, (int, float)) and not isinstance(cost, bool) else None
+    log.info("stage2 claude pass=%s cost_usd=%s same_vendor=true", v["pass"], cost)
+    return Verdict(v["pass"], tuple(v["reasons"]), "claude", model, same_vendor=True, cost_usd=cost)
 
 
 def call_codex(prompt: str, workdir: Path, image: Path | None) -> Verdict:
@@ -151,7 +156,7 @@ def _judge(prompt: str, work: Path, image: Path | None) -> dict:
     try:
         return call_claude(prompt, work).to_dict()
     except Stage2Error as e:
-        if os.environ.get(CODEX_GATE_ENV) != "1":
+        if not settings.get("judge.codex_backup"):  # conflict 4: off until B6
             raise
         log.warning("stage2 claude failed, trying codex backup: %s", e)
         try:
