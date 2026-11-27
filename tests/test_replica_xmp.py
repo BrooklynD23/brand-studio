@@ -84,7 +84,7 @@ def test_zero_values_no_step_and_unknown_or_raw_wb_listed():
         'crs:Temperature="5500" crs:Sharpness="40"'
     ))
     assert [(s["op"], s["value"]) for s in steps] == [("shadows", 10)]
-    assert "unknown: crs:Sharpness" in skipped
+    assert "sharpening and noise not reproduced in replica: crs:Sharpness=40" in skipped
     assert any("crs:Temperature" in s for s in skipped)
 
 
@@ -99,3 +99,53 @@ def test_broken_paint_mask_skipped_global_kept():
     assert [(s["op"], s["value"], s["mask"]) for s in steps] == [("exposure", 0.5, None)]
     assert any(s.startswith("correction 1: mask.strokes[0].radius") and s.endswith("not imported")
                for s in skipped), skipped
+
+
+def _real_edited():
+    """The real-derived fixture as if exported with Original + Settings and two edits."""
+    text = (FIX / "lr10-exported-jpeg.xmp").read_text(encoding="utf-8")
+    return (text.replace('crs:AlreadyApplied="True"', "")
+            .replace('crs:Exposure2012="0.00"', 'crs:Exposure2012="+0.50"')
+            .replace('crs:Clarity2012="0"', 'crs:Clarity2012="20"'))
+
+
+def test_real_exported_jpeg_packet_gives_no_steps_and_already_applied_note():
+    steps, skipped = _load("lr10-exported-jpeg.xmp")
+    assert steps == []
+    assert skipped[0] == ("settings already applied in this file (exported image); "
+                          "export with Original + Settings to get edit values")
+
+
+def test_real_packet_with_edits_gives_canonical_steps_and_no_default_notes():
+    steps, skipped = steps_from_xmp(_real_edited())
+    assert [(s["op"], s["value"]) for s in steps] == [("exposure", 0.5), ("clarity", 20)]
+    assert skipped == []
+
+
+def test_non_default_hsl_values_give_one_family_note():
+    _, skipped = steps_from_xmp(_wrap(
+        'crs:HueAdjustmentRed="+10" crs:SaturationAdjustmentBlue="-20" crs:HueAdjustmentAqua="0"'))
+    assert skipped == [("HSL not reproduced in replica: crs:HueAdjustmentRed=+10, "
+                        "crs:SaturationAdjustmentBlue=-20")]
+
+
+def test_raw_file_sharpness_edited_to_zero_is_reported_default_is_not():
+    raw = 'crs:RawFileName="IMG_1.CR3" '
+    _, skipped = steps_from_xmp(_wrap(raw + 'crs:Sharpness="40" crs:SharpenRadius="+1.0" crs:GrainSize="25"'))
+    assert skipped == []
+    _, skipped = steps_from_xmp(_wrap(raw + 'crs:Sharpness="0" crs:SharpenDetail="0"'))
+    assert skipped == ["sharpening and noise not reproduced in replica: crs:Sharpness=0, crs:SharpenDetail=0"]
+
+
+def test_large_image_without_packet_says_only_first_bytes_searched(tmp_path, monkeypatch, capsys):
+    from PIL import Image
+
+    import replica.__main__ as cli
+    Image.new("RGB", (8, 8)).save(tmp_path / "a.png")
+    assert cli.main(["--root", str(tmp_path / "runs"), "new", str(tmp_path / "a.png"), "--session", "s"]) == 0
+    big = tmp_path / "big.jpg"
+    big.write_bytes(b"\0" * (3 * 1024 * 1024))
+    monkeypatch.setattr(cli, "MAX_IMAGE_READ", 2 * 1024 * 1024)
+    capsys.readouterr()
+    assert cli.main(["--root", str(tmp_path / "runs"), "import-xmp", "s", str(big)]) == 2
+    assert "(only the first 2 MB were searched)" in capsys.readouterr().err

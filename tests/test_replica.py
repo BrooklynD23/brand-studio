@@ -193,3 +193,21 @@ def test_kill_mid_write_keeps_steps_json(tmp_path, monkeypatch):
     assert _step(tmp_path, "--op", "contrast", "--value", "10") == 2
     monkeypatch.undo()
     assert len(json.loads((session / "steps.json").read_text())) == 1
+
+
+@pytest.mark.parametrize("op", ["clarity", "texture", "dehaze"])
+def test_detail_ops_zero_is_identity_and_fifty_changes_pixels(op):
+    img = Image.merge("RGB", (Image.effect_noise((64, 48), 40), *_colourful().split()[1:]))
+    assert apply_op(img, op, 0).tobytes() == img.tobytes()
+    assert apply_op(img, op, 50).tobytes() != img.tobytes()
+
+
+def test_import_xmp_reads_packet_embedded_in_jpeg(tmp_path):
+    session = _new_session(tmp_path)
+    packet = (ROOT / "fixtures" / "xmp" / "globals.xmp").read_text(encoding="utf-8")
+    jpeg = tmp_path / "export.jpg"
+    _colourful().save(jpeg, xmp=packet.encode("utf-8"))
+    assert main(["--root", str(tmp_path / "runs"), "import-xmp", "demo", str(jpeg)]) == 0
+    steps = json.loads((session / "steps.json").read_text())
+    assert [s["op"] for s in steps][:4] == ["crop", "temperature", "tint", "exposure"]
+    assert (session / f"step-{len(steps):03d}.jpg").is_file()

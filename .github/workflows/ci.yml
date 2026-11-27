@@ -1,0 +1,66 @@
+# Scope CI steps 1-6 (week 3 plan, WP7). No paid calls: claude and codex are absent on runners,
+# CLAUDE_BIN points at /bin/false so any test that forgets its stub fails instead of calling a vendor,
+# and the Codex backup stays off (conflict 4 gate).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CLAUDE_BIN: /bin/false
+      CODEX_BIN: /bin/false
+      STAGE2_CODEX_BACKUP: "0"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Install system tools (bubblewrap, ffmpeg)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bubblewrap ffmpeg
+
+      # ubuntu-24.04 AppArmor blocks unprivileged user namespaces, which bwrap needs (unverified on runners).
+      - name: Allow unprivileged user namespaces for bwrap
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          bwrap --ro-bind / / --unshare-all true
+
+      - name: Install Python deps
+        run: pip install -r requirements-dev.txt
+
+      - name: CI 1-2 lint (ruff)
+        run: ruff check .
+
+      - name: CI 1-2 full test suite
+        run: pytest -q tests
+
+      - name: CI 3 sandbox (bwrap no net/env/fs, call cap, code saved first)
+        run: pytest -q tests/test_sandbox.py
+
+      - name: CI 4 local page socket (loopback, token, origin, rate limit)
+        run: pytest -q tests/test_socket.py
+
+      - name: CI 5 policy (unknown op denied, approval list, gen gate)
+        run: pytest -q tests/test_policy.py
+
+      - name: CI 6 modes and revert (pause, takeover, abort, replay N)
+        run: pytest -q tests/test_modes.py tests/test_revert.py

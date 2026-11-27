@@ -13,6 +13,9 @@ SLIDER_RANGE = (-100.0, 100.0)
 OP_RANGES: dict[str, tuple[float, float] | None] = {
     "exposure": (-5.0, 5.0),
     "contrast": SLIDER_RANGE,
+    "clarity": SLIDER_RANGE,
+    "texture": SLIDER_RANGE,
+    "dehaze": SLIDER_RANGE,
     "highlights": SLIDER_RANGE,
     "shadows": SLIDER_RANGE,
     "whites": SLIDER_RANGE,
@@ -27,7 +30,8 @@ OP_UNITS: dict[str, str] = {op: "" for op in OP_RANGES} | {"exposure": "EV", "cr
 TONE_OPS = ("exposure", "contrast", "highlights", "shadows", "whites", "blacks")
 WB_OPS = ("temperature", "tint")
 HSV_OPS = ("saturation", "vibrance")
-SOURCES = ("agent", "xmp")
+DETAIL_OPS = ("clarity", "texture", "dehaze")
+SOURCES = ("agent", "xmp", "human")  # human: an owner hand edit; reverting past it needs confirm
 STEP_KEYS = {"op", "value", "mask", "agent", "reason", "source"}
 MASK_TYPES = ("rect", "linear", "radial", "brush", "unsupported")
 

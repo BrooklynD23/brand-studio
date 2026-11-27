@@ -17,11 +17,11 @@ from typing import Any
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
-from replica.steps import HSV_OPS, OP_RANGES, OP_UNITS, TONE_OPS
+from replica.steps import DETAIL_OPS, HSV_OPS, OP_RANGES, OP_UNITS, TONE_OPS
+from studio import settings
 
 log = logging.getLogger(__name__)
 
-PREVIEW_MAX = 1600
 JPEG_QUALITY = 90
 GAMMA = 2.2  # exposure works on approximately linear light
 TONE_SHIFT = 64.0  # levels moved at +-100 for highlights/shadows
@@ -31,6 +31,11 @@ GRADIENT_GRID = 256  # small gradient image, resized up to the frame
 SHAPE_FEATHER = 0.25  # rect blur radius = feather * this * shorter box side
 BRUSH_DAB_SPACING = 0.5  # dab spacing as a fraction of brush radius
 MAX_DABS_PER_MASK = 20000  # spacing widens past this so tiny radii x long strokes stay cheap
+CLARITY_RADIUS = 0.02  # clarity blur radius as a fraction of the long side
+TEXTURE_RADIUS = 2.0  # texture blur radius in px
+DEHAZE_BLACK = 24.0  # black point moved (levels) at +-100
+DEHAZE_CONTRAST = 0.3  # extra contrast factor at +-100
+DEHAZE_SATURATION = 30.0  # saturation slider added at +-100
 
 
 @dataclass(frozen=True)
@@ -93,6 +98,30 @@ def _hsv_lut(op: str, v: float) -> list[int]:
     return _lut(lambda s: s * (1 + k * (1 - s / 255)))  # vibrance: low saturation moves most
 
 
+def _detail(img: Image.Image, radius: float, k: float, midtones: bool) -> Image.Image:
+    """Unsharp mask by extrapolating away from a blur (k > 0) or toward it (k < 0)."""
+    out = Image.blend(img.filter(ImageFilter.GaussianBlur(radius)), img, 1 + k)
+    if not midtones:
+        return out
+    weight = img.convert("L").point(_lut(lambda i: 255 * (1 - abs(i / 127.5 - 1))))
+    return Image.composite(out, img, weight)
+
+
+def _dehaze(img: Image.Image, k: float) -> Image.Image:
+    bp, c = k * DEHAZE_BLACK, 1 + k * DEHAZE_CONTRAST
+    toned = img.point(_lut(lambda i: 128 + ((i - bp) * 255 / (255 - bp) - 128) * c) * 3)
+    return apply_op(toned, "saturation", k * DEHAZE_SATURATION)
+
+
+def _detail_op(img: Image.Image, op: str, v: float) -> Image.Image:
+    k = v / 100
+    if op == "clarity":
+        return _detail(img, max(TEXTURE_RADIUS, CLARITY_RADIUS * max(img.size)), k, True)
+    if op == "texture":
+        return _detail(img, TEXTURE_RADIUS, k, False)
+    return _dehaze(img, k)
+
+
 def apply_op(img: Image.Image, op: str, value: Any) -> Image.Image:
     """Apply one validated op to an RGB image and return a new image."""
     if op == "crop":
@@ -102,6 +131,8 @@ def apply_op(img: Image.Image, op: str, value: Any) -> Image.Image:
                          max(top + 1, round(value[3] * h))))
     if value == 0:
         return img.copy()
+    if op in DETAIL_OPS:
+        return _detail_op(img, op, value)
     if op in TONE_OPS:
         return img.point(_tone_lut(op, value) * 3)
     if op in HSV_OPS:
@@ -223,7 +254,8 @@ def apply_step(img: Image.Image, step: dict) -> tuple[Image.Image, Image.Image |
 def load_preview(src: Path) -> Image.Image:
     with Image.open(src) as im:
         img = ImageOps.exif_transpose(im).convert("RGB")
-    img.thumbnail((PREVIEW_MAX, PREVIEW_MAX), Image.Resampling.LANCZOS)
+    side = settings.get("replica.preview_max")  # week 3 WP1: live setting, was PREVIEW_MAX
+    img.thumbnail((side, side), Image.Resampling.LANCZOS)
     return img
 
 

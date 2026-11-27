@@ -12,7 +12,7 @@ import sys
 import time
 from dataclasses import dataclass, replace
 
-from herd_tui import config, herdr, model, render
+from herd_tui import autostart, config, herdr, model, render
 
 PROMPT = "> "
 _YES_NO = {True: "yes", False: "no"}
@@ -25,6 +25,7 @@ HELP = (
     ("d and a number or name, or a number alone, gives details. "
      "A number alone never opens an agent."),
     "r refreshes now.",
+    "X aborts all studio ops; it asks y/n first.",
     "h or ? gives this help.",
     "q quits. Agents keep running.",
 )
@@ -99,7 +100,7 @@ def _poll(state: _State, now: float) -> tuple[_State, list[str]]:
         return replace(state, polled=now, error=msg), said
     fresh = model.build_cards(agents, config.ROSTER, {}, now)
     since = model.track_since(state.cards, fresh, now)
-    cards = model.rank(model.build_cards(agents, config.ROSTER, since, now))
+    cards = model.rank(autostart.overlay(model.build_cards(agents, config.ROSTER, since, now)))
     hhmm = time.strftime("%H:%M")
     said = ["herdr ok again."] if state.error else []
     said += [render.announce(c, hhmm) for c in model.changes(state.cards, cards)]
@@ -220,6 +221,14 @@ def _agent_command(state: _State, cmd: str, ref: str, stdin: _Stdin) -> _State:
     return state
 
 
+def _abort(state: _State, stdin: _Stdin) -> _State:
+    _say("Abort all studio ops? y/n")
+    _prompt()
+    answer = stdin.line(None)
+    _say(autostart.abort_studio() if (answer or "").strip().lower() == "y" else "Abort cancelled.")
+    return state
+
+
 def _command(state: _State, line: str, stdin: _Stdin) -> _State | None:
     """Run one typed line. None means quit."""
     words = line.strip().lower().split()
@@ -230,6 +239,8 @@ def _command(state: _State, line: str, stdin: _Stdin) -> _State | None:
         cmd, ref = "d", cmd
     if cmd == "q":
         return None
+    if line.strip() == "X":
+        return _abort(state, stdin)
     if cmd in ("o", "d"):
         return _agent_command(state, cmd, ref, stdin)
     if cmd == "r":

@@ -8,7 +8,7 @@ import logging
 import os
 import time
 
-from herd_tui import config, herdr, model, render
+from herd_tui import autostart, config, herdr, model, render
 
 log = logging.getLogger(__name__)
 
@@ -18,6 +18,7 @@ _ESC_DELAY_MS = 25
 _ENTER = ("\n", "\r", curses.KEY_ENTER)
 _BACK = ("\x1b", "\x7f", "\x08", curses.KEY_LEFT, curses.KEY_BACKSPACE)
 _HELP = ("?", curses.KEY_F1)
+_ABORT_KEY = ord("X")
 _DIGITS = tuple("123456789")
 _COLOURS = {"red": curses.COLOR_RED, "magenta": curses.COLOR_MAGENTA,
             "green": curses.COLOR_GREEN, "cyan": curses.COLOR_CYAN}
@@ -42,7 +43,7 @@ def run(stdscr, args) -> int:
 
 
 def _token(key: int):
-    """Letters fold to lower case (no case-sensitive commands); special keys stay ints."""
+    """Letters fold to lower case (only Abort, capital X, is checked before folding); special keys stay ints."""
     return chr(key).lower() if 0 < key < 256 else key
 
 
@@ -110,6 +111,7 @@ class _App:
         self.error = ""  # last poll error, "" when the last poll worked
         self.notice = ""  # attach/focus error, cleared by the next key
         self.takeover: str | None = None  # agent name while the y/n prompt is up
+        self.aborting = False  # True while the abort y/n prompt is up
         self.last_ok: float | None = None
         self.next_poll = 0.0
         curses.set_escdelay(_ESC_DELAY_MS)
@@ -142,6 +144,12 @@ class _App:
         self.notice = ""
         if self.takeover is not None:
             self._answer(k)
+            return True
+        if self.aborting:
+            self._answer_abort(k)
+            return True
+        if key == _ABORT_KEY:  # capital X only: the one case-sensitive key, hard to hit by accident
+            self.aborting = True
             return True
         handler = {MAIN: self._main_key, DETAIL: self._detail_key,
                    HELP: self._help_key}[self.views[-1]]
@@ -198,6 +206,11 @@ class _App:
         name, self.takeover = self.takeover, None
         if k == "y":
             self._open(takeover=True, name=name)
+
+    def _answer_abort(self, k) -> None:
+        """Abort prompt: y runs studio abort as the owner; any other key cancels it."""
+        self.aborting = False
+        self.change = autostart.abort_studio() if k == "y" else "Abort cancelled."
 
     # --- herdr: attach, focus, poll -----------------------------------------
 
@@ -271,7 +284,7 @@ class _App:
         old_index = next((i for i, c in enumerate(prev) if c.name == self.selected), 0)
         fresh = model.build_cards(agents, config.ROSTER, {}, now)
         since = model.track_since(prev, fresh, now)
-        cards = model.rank(model.build_cards(agents, config.ROSTER, since, now))
+        cards = model.rank(autostart.overlay(model.build_cards(agents, config.ROSTER, since, now)))
         found = model.changes(prev, cards)
         if found:
             urgent = min(found, key=lambda ch: config.STATES[ch[2]][3])
@@ -293,6 +306,8 @@ class _App:
         """(headline, detail) the user must see; ("", "") when all is well."""
         if self.takeover:
             return f"Take over {self.takeover}? y/n", "It is open in another Herdr window."
+        if self.aborting:
+            return "Abort all studio ops? y/n", "Runs python -m studio abort as the owner."
         if self.notice:
             return "herdr ERROR:", self.notice
         if self.error:

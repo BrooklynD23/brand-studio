@@ -72,5 +72,6 @@ HELP_ROWS = (
     ("Refresh now", "r"),
     ("Theme", "t"),
     ("Motion", "m"),
+    ("Abort studio ops", "X, asks y/n"),
     ("Quit", "q, agents run"),
 )

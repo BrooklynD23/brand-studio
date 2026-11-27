@@ -11,12 +11,16 @@ import re
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from replica.steps import validate_step
 
 log = logging.getLogger(__name__)
 
 MAX_BYTES = 5 * 1024 * 1024
+MAX_IMAGE_READ = 200 * 1024 * 1024
+IMAGE_EXTS = (".jpg", ".jpeg", ".tif", ".tiff", ".dng", ".png")  # import-xmp reads the embedded packet
+PACKET_START, PACKET_END = b"<x:xmpmeta", b"</x:xmpmeta>"
 CRS = "http://ns.adobe.com/camera-raw-settings/1.0/"
 RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
 LI = f"{{{RDF}}}li"
@@ -25,6 +29,37 @@ AGENT = "lightroom"
 SOURCE = "xmp"
 FORBIDDEN = ("<!DOCTYPE", "<!ENTITY")
 DAB_RE = re.compile(r"d\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)")
+ALREADY_APPLIED_NOTE = ("settings already applied in this file (exported image); "
+                        "export with Original + Settings to get edit values")
+DEFAULT_WORDS = {"", "false", "linear"}
+IDENTITY_CURVE = {"0, 0", "255, 255"}
+# Defaults other than 0 that Lightroom writes on an unedited image.
+NONZERO_DEFAULTS = {
+    "ParametricShadowSplit": 25.0, "ParametricMidtoneSplit": 50.0, "ParametricHighlightSplit": 75.0,
+    "ColorGradeBlending": 50.0, "DefringePurpleHueLo": 30.0, "DefringePurpleHueHi": 70.0,
+    "DefringeGreenHueLo": 40.0, "DefringeGreenHueHi": 60.0, "PerspectiveScale": 100.0,
+    "PointColors": -1.0, "ColorVariance": -50.0,
+    "Brightness": 50.0, "Contrast": 25.0, "Shadows": 5.0,  # Process Version 2010 defaults
+    "SharpenDetail": 25.0, "SharpenRadius": 1.0, "GrainSize": 25.0, "GrainFrequency": 50.0,
+    "PostCropVignetteMidpoint": 50.0, "PostCropVignetteFeather": 50.0,
+}
+# Raw files only (rendered files default these to 0), so an edit to 0 on a raw file is still reported.
+RAW_DEFAULTS = {"Sharpness": 40.0, "ColorNoiseReduction": 25.0}
+NOT_RAW_EXTS = {".jpg", ".jpeg", ".tif", ".tiff", ".png", ".psd", ".heic", ".heif", ".webp"}
+# Known but not reproduced: one note per family listing its non-default values.
+FAMILIES = (
+    ("HSL", ("HueAdjustment", "SaturationAdjustment", "LuminanceAdjustment")),
+    ("color grading", ("ColorGrade",)),
+    ("split toning", ("SplitToning",)),
+    ("tone curve", ("ToneCurve",)),
+    ("parametric curve", ("Parametric",)),
+    ("lens corrections", ("Lens", "AutoLateralCA", "VignetteAmount")),
+    ("perspective", ("Perspective",)),
+    ("defringe", ("Defringe",)),
+    ("grain", ("Grain",)),
+    ("sharpening and noise", ("Sharpen", "Sharpness", "LuminanceSmoothing", "LuminanceNoise",
+                              "ColorNoiseReduction")),
+)
 
 
 @dataclass(frozen=True)
@@ -40,6 +75,9 @@ GLOBALS = (
     Param("IncrementalTint", "tint"),
     Param("Exposure2012", "exposure"),
     Param("Contrast2012", "contrast"),
+    Param("Clarity2012", "clarity"),
+    Param("Texture", "texture"),
+    Param("Dehaze", "dehaze"),
     Param("Highlights2012", "highlights"),
     Param("Shadows2012", "shadows"),
     Param("Whites2012", "whites"),
@@ -52,6 +90,9 @@ LOCALS = (
     Param("LocalTint", "tint", 100.0),
     Param("LocalExposure2012", "exposure"),
     Param("LocalContrast2012", "contrast", 100.0),
+    Param("LocalClarity2012", "clarity", 100.0),
+    Param("LocalTexture", "texture", 100.0),
+    Param("LocalDehaze", "dehaze", 100.0),
     Param("LocalHighlights2012", "highlights", 100.0),
     Param("LocalShadows2012", "shadows", 100.0),
     Param("LocalWhites2012", "whites", 100.0),
@@ -64,7 +105,8 @@ NOTED = {
     "Tint": "crs:Tint (raw white balance) not reproduced in replica",
 }
 METADATA = {"Version", "ProcessVersion", "HasSettings", "AlreadyApplied", "WhiteBalance",
-            "CropConstrainToWarp", "RawFileName"}
+            "CropConstrainToWarp", "CropConstrainToUnitSquare", "RawFileName", "CameraProfile",
+            "CameraProfileDigest"}
 KNOWN_TOP = ({p.attr for p in GLOBALS} | set(CROP_ATTRS) | set(NOTED) | METADATA
              | {"MaskGroupBasedCorrections"})
 KNOWN_CORRECTION = ({p.attr for p in LOCALS}
@@ -77,15 +119,14 @@ AI_WORDS = ("subject", "sky", "background", "person", "people", "object", "range
 def steps_from_xmp(text: str) -> tuple[list[dict], list[str]]:
     """Parse untrusted XMP text. Returns (steps, skipped notes). Raises ValueError on bad input."""
     props = _props(_settings_node(_parse(text)))
+    if str(props.get("AlreadyApplied", "")).lower() == "true":
+        log.info("xmp import: settings already applied, no steps")
+        return [], [ALREADY_APPLIED_NOTE, *_top_notes(props)]
     skipped: list[str] = []
     steps = _crop(props, skipped)
     for p in GLOBALS:
         steps += _value_step(p, props.get(p.attr), None, "", skipped)
-    for name in props:
-        if name in NOTED:
-            skipped.append(NOTED[name])
-        elif name not in KNOWN_TOP:
-            skipped.append(f"unknown: crs:{name}")
+    skipped += _top_notes(props)
     steps = _keep_valid(steps, "global", skipped)
     groups = props.get("MaskGroupBasedCorrections")
     if isinstance(groups, ET.Element):
@@ -93,6 +134,56 @@ def steps_from_xmp(text: str) -> tuple[list[dict], list[str]]:
             steps += _keep_valid(_correction(item, idx, skipped), f"correction {idx}", skipped)
     log.info("xmp import: %d steps, %d skipped", len(steps), len(skipped))
     return steps, skipped
+
+
+def packet_from_image(data: bytes) -> str:
+    """The first embedded <x:xmpmeta> packet of an image file's bytes. Raises ValueError."""
+    start = data.find(PACKET_START)
+    end = data.find(PACKET_END, start) if start >= 0 else -1
+    if end < 0:
+        raise ValueError("xmp: no embedded XMP packet (<x:xmpmeta>) found in the image")
+    if end + len(PACKET_END) - start > MAX_BYTES:
+        raise ValueError("xmp: embedded XMP packet larger than 5 MB")
+    packet = data[start:end + len(PACKET_END)]
+    try:
+        return packet.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"xmp: embedded XMP packet is not UTF-8 ({exc})") from exc
+
+
+def _text_value(raw: str | ET.Element) -> str:
+    if isinstance(raw, ET.Element):
+        return "; ".join((li.text or "").strip() for li in raw.iter(LI))
+    return str(raw).strip()
+
+
+def _is_default(name: str, raw: str | ET.Element, defaults: dict[str, float] = NONZERO_DEFAULTS) -> bool:
+    text = _text_value(raw)
+    if text.lower() in DEFAULT_WORDS:
+        return True
+    if isinstance(raw, ET.Element) and set(text.split("; ")) <= IDENTITY_CURVE:
+        return True
+    nums = [_num(x) for x in re.split(r"[;,]\s*", text)]
+    return None not in nums and all(n == defaults.get(name, 0.0) for n in nums)
+
+
+def _top_notes(props: dict) -> list[str]:
+    """Notes for top-level attributes: raw WB, unknown and known-but-not-reproduced families."""
+    notes: list[str] = []
+    families: dict[str, list[str]] = {}
+    raw_ext = Path(str(props.get("RawFileName", ""))).suffix.lower()
+    defaults = {**NONZERO_DEFAULTS, **RAW_DEFAULTS} if raw_ext and raw_ext not in NOT_RAW_EXTS else NONZERO_DEFAULTS
+    for name, raw in props.items():
+        if name in NOTED:
+            notes.append(NOTED[name])
+        elif name in KNOWN_TOP or _is_default(name, raw, defaults):
+            continue
+        elif family := next((f for f, pre in FAMILIES if name.startswith(pre)), None):
+            families.setdefault(family, []).append(f"crs:{name}={_text_value(raw)[:60]}")
+        else:
+            notes.append(f"unknown: crs:{name}")
+    return notes + [f"{f} not reproduced in replica: {', '.join(v)}"[:300]
+                    for f, v in families.items()]
 
 
 def _keep_valid(steps: list[dict], where: str, skipped: list[str]) -> list[dict]:
@@ -202,8 +293,8 @@ def _correction(props: dict, idx: int, skipped: list[str]) -> list[dict]:
     if str(props.get("CorrectionActive", "true")).lower() == "false":
         skipped.append(f"correction {idx}: inactive, not imported")
         return []
-    for name in props:
-        if name not in KNOWN_CORRECTION:
+    for name, raw in props.items():
+        if name not in KNOWN_CORRECTION and not _is_default(name, raw):
             skipped.append(f"unknown: crs:{name}{where}")
     masks = props.get("CorrectionMasks")
     mask = _pick_mask(_items(masks) if isinstance(masks, ET.Element) else [], idx, skipped)
