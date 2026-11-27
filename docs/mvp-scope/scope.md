@@ -26,7 +26,7 @@ Marks: (verified) = checked locally or on a primary page; (unverified) = not che
    (https://github.com/BrooklynD23/brand-studio) is public since 2026-11-21 (owner decision), so the grader needs no invite. Supported by 4.1(A) and 5.1; `legal/adobe.md`.
 7. **Antigravity: settled, verification pending.** Excluded from every MVP runtime path, including model routing and any multi-model agent (owner decision).
    Build-time use only by the owner directly, as their own tool, and only after its terms clause 6 is read verbatim (so far a research summary: bars "using third party software, tools, or services to access the Service").
-8. **Unattended runs vs worldwide PSLT §1.2: OPEN, owner decision needed.** §1.2 bars install or access "for operations not initiated by an individual
+8. **Unattended runs vs worldwide PSLT §1.2: closed, allowed** (owner, 2026-11-23; the basis for the Sales Order permission is the owner's, not recorded in this repo). Earlier text, kept for the record: §1.2 bars install or access "for operations not initiated by an individual
    User (e.g., automated server processing or robotic process automation...) unless permitted in a Sales Order". Working reading: Auto mode is started from
    the owner's session, so it is user-initiated; scheduled, unattended or batch runs that touch Adobe apps are excluded until the Sales Order permits them (question 1).
 
@@ -44,7 +44,7 @@ alt text. A team of 7 agents does the work; the customer can pause or take over 
 ## 2. Harness hierarchy
 
 Deterministic code (the companion) owns apps, files, network, policy, routing and the step log. LLM harnesses decide.
-Every harness reaches tools only through `studio-mcp` (section 4); all CLIs here expose MCP config (verified in `--help`).
+Every harness reaches tools only through the `studio` harness (owner, 2026-11-23; replaces `studio-mcp`): agents write scripts against a typed API (`python -m studio describe|search`) and run them with `python -m studio run` in a bwrap sandbox with no network, Cloudflare Code Mode style; team panes run Claude Code Code Mode with `--strict-mcp-config` and no MCP servers. See `docs/agents/GUIDE.md`.
 
 **Runtime providers:** Anthropic and OpenAI required (customer keys); Google optional (fallback judge if B6 passes, eval); Grok out until its terms are read (403).
 **Fallback: single-provider mode**: if one provider is down or its key is missing, every role runs on the other, and the step log marks same-vendor judging (user Q5).
@@ -62,7 +62,7 @@ Every harness reaches tools only through `studio-mcp` (section 4); all CLIs here
 | 5 | Antigravity | Excluded from every runtime path (routing, multi-model agents); owner's own direct tool only, after clause 6 is read verbatim (conflict 7) | - |
 
 - Build-time harnesses see the code repo only; profiles, assets and keys live outside it. `plugin/` stays out of Devin
-  cloud sessions and out of the repo until B1 passes. Meta MUSE: off until its ToS and AUP are read. Not used: `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` (absent in 2.1.329).
+  cloud sessions and out of the repo until B1 passes. Meta MUSE: off until its ToS and AUP are read. Code Mode (`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`) is used by the team panes since 2026-11-23 (2.1.330+; `team/launch.sh`, `docs/agents/GUIDE.md`).
 
 ## 3. Agent roster: a team of 7 agents plus code
 
@@ -93,7 +93,7 @@ quoted JSON fields only. Stage 1 injection regexes are tuned on 10 dev plants; t
 Our catalog is about 30 bindings (guess), so the token win over Cloudflare's ~1.17M vs ~1,000 (brief) is small. We use
 search/execute for one reason: every action crosses one choke point where it is logged, paused, policy-checked or refused.
 
-**Track B (MVP): `studio-mcp`.** Each pane launches `studio mcp` (stdio MCP shim, `mcp` 2.3.0, MIT, verified) that
+**Superseded 2026-11-23 (owner): Track B is replaced by the `studio` Code Mode harness (`studio/`, `docs/agents/GUIDE.md`); text kept for the record.** **Track B (MVP): `studio-mcp`.** Each pane launches `studio mcp` (stdio MCP shim, `mcp` 2.3.0, MIT, verified) that
 forwards to the companion daemon over a local socket with the session token. Two tools:
 
 1. `search(query, limit=5)`: read-only lookup over the binding catalog: `task.*`, `ps.*` (Photoshop plugin), `pr.*`
@@ -393,7 +393,7 @@ Blocking items (no build past the week named until closed):
 | B3 | UXP-only regression suite; fixtures hold our protocol messages only; runs are started by hand on the owner's machine (on a Photoshop update, a plugin op change, or a release tag) | Suite fails on a broken op or API change; mock written from our spec; Photoshop first, Premiere when installed | Week 2 |
 | B4 | DIGITAL profile: palette, fonts, voice and mission, banned and held facts, no-commercial-claims rule, layout presets, layer map; wordmark "DIGITAL" for the whole MVP (logo later, not blocking) | Owner signs off `profile.yaml` and `voice.md`; one PSD mapped; authorization record stored | Week 1 |
 | B5 | Posting terms (later phase). YouTube API Services and Google APIs: consent per upload, one project per client, quota (`videos.insert` units), audit, AI disclosure field, unverified-project status. Instagram Graph API: professional account, Page authorization, public URL, posting limit, container expiry, access level, app review, Reels specs, AI-label rule | Each condition quoted with URL and date; quota and limits checked in Cloud Console and via `content_publishing_limit`; pass, fail or ask per check | Before any posting work (not MVP) |
-| B6 | Vendor input-data terms: OpenAI (backup judge, router), Google (fallback judge at runtime, eval), xAI Grok (terms returned 403), Meta (MUSE ToS and AUP; Instagram data terms if posting starts) | Terms read; training, retention, region recorded per vendor; a fail keeps that vendor off | OpenAI before week 5; Google before runtime fallback or the eval; Grok and Meta before any use |
+| B6 | Vendor input-data terms: OpenAI (backup judge, router), Google (fallback judge at runtime, eval), xAI Grok (terms returned 403), Meta (MUSE ToS and AUP; Instagram data terms if posting starts) | Terms read; training, retention, region recorded per vendor; a fail keeps that vendor off | OpenAI: **recorded 2026-11-23** in `docs/mvp-scope/vendor-terms.md` (API keys pass; a personal ChatGPT login needs the training toggle off). Google before runtime fallback or the eval; Grok and Meta before any use |
 
 Shippable before B1 passes: the companion with Pillow and ffmpeg adapters only. No plugin, no `.ccx`, no customer install.
 
