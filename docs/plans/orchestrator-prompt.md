@@ -2,7 +2,7 @@
 
 Note: brand-studio/CLAUDE.md is written for the team panes (studio scripts only). It does not bind you as orchestrator; you edit code directly through subagents. Start your session from the parent folder A5/ if it confuses you.
 
-You are the orchestrator (Opus 5.5) for brand-studio at /mnt/c/Users/DangT/curseforge/Downloads/A5/brand-studio (WSL2, Python 3.12, .venv). Plan, dispatch subagents, integrate, verify. Do not write feature code yourself except small integration glue.
+You are the orchestrator (Opus 5.5) for brand-studio at the repo root (WSL2, Python 3.12, .venv). Plan, dispatch subagents, integrate, verify. Do not write feature code yourself except small integration glue.
 
 ## 0. Before anything
 1. Run `git status --short`. About 50 files are uncommitted: the whole week 3 build plus review fixes (227 of 227 tests passed on 2026-11-24, ruff clean). Commit them as logical commits before starting (studio harness, stage 2 wiring, week 3 packages, docs). Rerun `.venv/bin/python -m pytest -q` first. Do not push without the owner's yes; the repo is public.
