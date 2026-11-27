@@ -19,6 +19,9 @@ _ENTER = ("\n", "\r", curses.KEY_ENTER)
 _BACK = ("\x1b", "\x7f", "\x08", curses.KEY_LEFT, curses.KEY_BACKSPACE)
 _HELP = ("?", curses.KEY_F1)
 _ABORT_KEY = ord("X")
+_SEAL_KEY = "v"
+_ESC = 27
+_ERASE = (127, 8, curses.KEY_BACKSPACE)
 _DIGITS = tuple("123456789")
 _COLOURS = {"red": curses.COLOR_RED, "magenta": curses.COLOR_MAGENTA,
             "green": curses.COLOR_GREEN, "cyan": curses.COLOR_CYAN}
@@ -112,6 +115,7 @@ class _App:
         self.notice = ""  # attach/focus error, cleared by the next key
         self.takeover: str | None = None  # agent name while the y/n prompt is up
         self.aborting = False  # True while the abort y/n prompt is up
+        self.sealing: str | None = None  # typed seal line while the v prompt is up
         self.last_ok: float | None = None
         self.next_poll = 0.0
         curses.set_escdelay(_ESC_DELAY_MS)
@@ -134,6 +138,9 @@ class _App:
 
     def _key(self, key: int) -> bool:
         """Handle one key. False means quit."""
+        if self.sealing is not None:  # before q and case folding: the prompt takes every key as typed
+            self._seal_key(key)
+            return True
         k = _token(key)
         if k == "q":
             return False
@@ -150,6 +157,9 @@ class _App:
             return True
         if key == _ABORT_KEY:  # capital X only: the one case-sensitive key, hard to hit by accident
             self.aborting = True
+            return True
+        if k == _SEAL_KEY:
+            self.sealing = ""
             return True
         handler = {MAIN: self._main_key, DETAIL: self._detail_key,
                    HELP: self._help_key}[self.views[-1]]
@@ -211,6 +221,18 @@ class _App:
         """Abort prompt: y runs studio abort as the owner; any other key cancels it."""
         self.aborting = False
         self.change = autostart.abort_studio() if k == "y" else "Abort cancelled."
+
+    def _seal_key(self, key: int) -> None:
+        """v prompt: printable keys type, Backspace erases, Esc cancels, Enter runs seal_line."""
+        if key == _ESC:
+            self.sealing, self.change = None, "Seal cancelled."
+        elif key in _ERASE:
+            self.sealing = self.sealing[:-1]
+        elif key in (10, 13, curses.KEY_ENTER):
+            line, self.sealing = self.sealing, None
+            self.change = autostart.seal_line(line)
+        elif 32 <= key < 127:
+            self.sealing += chr(key)
 
     # --- herdr: attach, focus, poll -----------------------------------------
 
@@ -308,6 +330,8 @@ class _App:
             return f"Take over {self.takeover}? y/n", "It is open in another Herdr window."
         if self.aborting:
             return "Abort all studio ops? y/n", "Runs python -m studio abort as the owner."
+        if self.sealing is not None:
+            return f"Seal: {self.sealing}", "approve ID [reason] or reject ID reason. Enter runs, Esc cancels."
         if self.notice:
             return "herdr ERROR:", self.notice
         if self.error:

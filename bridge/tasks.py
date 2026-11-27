@@ -67,7 +67,7 @@ def _write_exclusive(path: Path, data: str) -> Path:
     return path
 
 
-TASK_FOLDERS = ("inbox", "claimed", "done", "passed", "human")
+TASK_FOLDERS = ("inbox", "claimed", "done", "passed", "human", "approved", "rejected")
 
 
 def _refuse_existing(root: Path, task_id: str, skip: tuple[str, ...] = ()) -> None:

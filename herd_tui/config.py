@@ -73,5 +73,6 @@ HELP_ROWS = (
     ("Theme", "t"),
     ("Motion", "m"),
     ("Abort studio ops", "X, asks y/n"),
+    ("Seal one task", "v, approve/reject ID"),
     ("Quit", "q, agents run"),
 )

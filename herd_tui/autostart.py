@@ -2,11 +2,14 @@
 missing from the workspace by running team/launch.sh --apply --missing in the background. One attempt per
 herd start; cards for those names show STARTING while the launch runs (overlay)."""
 import dataclasses
+import json
 import logging
 import os
+import re
 import subprocess
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 from herd_tui import config
 from herd_tui.herdr import Agent
@@ -20,6 +23,9 @@ LAUNCH_LOG = config.LOG_DIR / "launch.log"
 AUTOSTART_KEY = "team.autostart"
 ABORT_ARGV = ("-m", "studio", "abort", "--note", "herd")
 ABORT_TIMEOUT_S = 30
+SEAL_TIMEOUT_S = 30
+SEAL_CMDS = {"approve": "approve-asset", "reject": "reject-asset"}  # cockpit word -> studio subcommand
+SEAL_USAGE = "Type approve ID [reason] or reject ID reason."
 AUTOSTART_DEFAULT = True  # schema default (plan WP1) when studio.settings is not installed yet
 
 
@@ -105,3 +111,69 @@ def abort_studio() -> str:
         return f"Abort failed (exit {out.returncode}): {tail[0]}"
     log.info("studio abort: %s", out.stdout.strip())
     return "Studio ops aborted."
+
+
+def _studio(args: list[str], root: Path) -> tuple[int | None, str, str]:
+    """python -m studio --root ROOT ARGS with the env unchanged (a pane's STUDIO_ROLE still binds).
+    (exit code, stdout, stderr); exit None when it could not run."""
+    try:
+        out = subprocess.run([sys.executable, "-m", "studio", "--root", str(root), *args], cwd=config.PROJECT_ROOT,
+                             stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=SEAL_TIMEOUT_S,
+                             check=False)
+    except (OSError, subprocess.TimeoutExpired) as err:
+        log.error("studio %s failed: %s", args[0], err)
+        return None, "", str(err)
+    return out.returncode, out.stdout, out.stderr
+
+
+def _last_line(text: str) -> str:
+    return (text.strip().splitlines()[-1:] or [""])[0]
+
+
+def seal_line(line: str, root: Path = config.PROJECT_ROOT) -> str:
+    """Cockpit seal: 'approve ID [reason...]' or 'reject ID reason...', one task per line (Q1: no batch).
+    Runs studio approve-asset/reject-asset; returns one status line."""
+    # lazy, like enabled(): herd must start without studio
+    from studio.constants import TASK_ID_RE
+
+    words = line.split()
+    if len(words) < 2 or words[0].lower() not in SEAL_CMDS:
+        return SEAL_USAGE
+    word, task_id, reason = words[0].lower(), words[1], " ".join(words[2:])
+    if not re.fullmatch(TASK_ID_RE, task_id):  # before argv: an id like --root must never become an option
+        return f"Not a task id: {task_id}. {SEAL_USAGE}"
+    if word == "reject" and not reason:
+        return f"Reject {task_id} needs a reason."
+    code, out, err = _studio([SEAL_CMDS[word], "--source", "cockpit", task_id, "--reason", reason], root)
+    if code != 0:
+        log.error("seal %s %s exited %s: %s", word, task_id, code, err or out)
+        return f"Seal refused for {task_id}: {_last_line(err or out)}"
+    try:
+        record = json.loads(out)
+        decision, seq = record["decision"], record["seq"]
+    except (ValueError, KeyError, TypeError) as bad:
+        log.error("seal %s: unreadable record %r: %s", task_id, out[:200], bad)
+        return f"Sealed {task_id}, but the record was unreadable; run studio verify-seals."
+    log.info("sealed %s %s (seq %s)", task_id, decision, seq)
+    return f"Sealed {task_id} {decision} (seq {seq})."
+
+
+def _queue_text(out: str) -> str:
+    try:
+        items = json.loads(out)
+        ids = [f"{t['id']} (Adobe)" if t.get("adobe_touched") else str(t["id"]) for t in items]
+    except (ValueError, KeyError, TypeError) as bad:
+        log.error("seal-queue: unreadable output %r: %s", out[:200], bad)
+        return "Seal queue unreadable."
+    return f"{len(ids)} to seal: {', '.join(ids)}." if ids else "Nothing to seal."
+
+
+def queue_line(root: Path = config.PROJECT_ROOT) -> str:
+    """Cockpit 'seals': the seal queue and the chain check (a broken chain is an alert source)."""
+    code, out, err = _studio(["seal-queue"], root)
+    head = _queue_text(out) if code == 0 else f"Seal queue failed: {_last_line(err or out)}"
+    code, out, err = _studio(["verify-seals"], root)
+    if code == 0:
+        return f"{head} Seal chain intact."
+    problems = [ln for ln in (out or err).strip().splitlines() if ln.strip()]
+    return f"{head} Seal chain: {len(problems)} problems, first: {(problems or ['unknown'])[0]}"

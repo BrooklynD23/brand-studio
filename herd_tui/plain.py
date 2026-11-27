@@ -26,6 +26,9 @@ HELP = (
      "A number alone never opens an agent."),
     "r refreshes now.",
     "X aborts all studio ops; it asks y/n first.",
+    "approve and a task id, then an optional reason, approves that one task, for example approve T-012 looks good.",
+    "reject and a task id, then a reason, rejects that one task.",
+    "seals lists the tasks waiting for approval and checks the seal chain.",
     "h or ? gives this help.",
     "q quits. Agents keep running.",
 )
@@ -241,6 +244,12 @@ def _command(state: _State, line: str, stdin: _Stdin) -> _State | None:
         return None
     if line.strip() == "X":
         return _abort(state, stdin)
+    if cmd in autostart.SEAL_CMDS:  # raw line: ids and reasons keep their case
+        _say(autostart.seal_line(line.strip()))
+        return state
+    if cmd == "seals":
+        _say(autostart.queue_line())
+        return state
     if cmd in ("o", "d"):
         return _agent_command(state, cmd, ref, stdin)
     if cmd == "r":

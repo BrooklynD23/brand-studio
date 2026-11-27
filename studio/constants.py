@@ -31,7 +31,7 @@ PKG_ENV = "STUDIO_PKG"
 STEP_KEYS = frozenset({
     "seq", "time", "kind", "run_sha", "role", "pkg", "task_id", "round", "op", "args", "target", "effect",
     "model", "cost_usd", "decision", "status", "ok", "ms", "out_sha256", "error", "actor", "note"})
-STEP_KINDS = frozenset({"op", "setting", "control", "human_edit", "revert"})
+STEP_KINDS = frozenset({"op", "setting", "control", "human_edit", "revert", "seal", "memory"})
 STEP_STATUSES = frozenset({"ok", "error", "paused", "refused"})
 DECISIONS = frozenset({"allow", "ask", "deny"})
 STEP_STR_MAX = 200  # longer strings in a step are cut
@@ -42,4 +42,63 @@ SECRET_VALUE = (r"sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{2
                 r"|(?i:(api[_-]?key|token|secret|password)\s*[:=]\s*\S+)")
 REDACTED = "[redacted]"
 FOLLOW_POLL_S = 0.5
-TASK_DIRS = ("claimed", "done", "inbox", "passed", "human")  # where a step looks up a task's pkg and round
+TASK_DIRS = ("claimed", "done", "inbox", "passed", "human", "approved", "rejected")  # where a step looks up a task's pkg and round
+
+# Package 2 approval seal: owner approve/reject, one record per task (final), hash-linked chain.
+SEALS_REL = STUDIO_REL / "seals.jsonl"  # the chain; flock target
+APPROVED_REL = Path("tasks") / "approved"
+REJECTED_REL = Path("tasks") / "rejected"
+SEALABLE_DIRS = ("passed", "human")
+SEAL_DECISIONS = ("approved", "rejected")
+SEAL_SOURCES = ("cli", "page", "cockpit")
+SEAL_GENESIS = "0" * 64  # prev of the first record
+SEAL_REASON_MAX = 500
+TASK_ID_RE = r"^T-[0-9]{3,}(-r[23])?$"  # same as bridge/task_schema.json id
+SESSION_RE = r"^[a-z0-9][a-z0-9_-]{0,47}$"  # same as studio/registry.py SESSION
+
+# Package 3 Edit Passport + C2PA (passport-plan.md). Keys live under the owner's home, never in the repo or sandbox.
+PASSPORT_REL = RUNS_REL / "passport"  # runs/passport/<task_id>/
+BUNDLE_FILE_MODE, BUNDLE_DIR_MODE = 0o644, 0o755  # a bundle is meant to be shared; keys stay 0600 elsewhere
+KEYS_DIR_PARTS = (".brand-studio", "keys")  # under Path.home(), resolved at call time (tests set HOME)
+KEY_FILE, CHAIN_FILE = "signer.key", "chain.pem"  # PKCS8 EC P-256 key; leaf PEM + CA PEM
+KEYS_DIR_MODE, KEY_FILE_MODE = 0o700, 0o600
+CERT_DAYS = 365
+C2PA_ALG = b"es256"
+C2PA_SETTINGS = {"builder": {"thumbnail": {"enabled": False}}}
+C2PA_CLAIM_GENERATOR = {"name": "brand-studio", "version": "0.3"}
+APPROVAL_LABEL = "org.brand-studio.approval"
+STEP_LABEL = "org.brand-studio.step"  # key inside action parameters
+IPTC = "http://cv.iptc.org/newscodes/digitalsourcetype/"
+SOURCE_CAPTURE = IPTC + "digitalCapture"
+GENERATIVE_SOURCE = {"gen.create": IPTC + "trainedAlgorithmicMedia",  # placeholder: no gen op exists yet
+                     "gen.fill": IPTC + "compositeWithTrainedAlgorithmicMedia"}
+C2PA_ACTION = {"crop": "c2pa.cropped"}  # every other replica OP_RANGES op -> "c2pa.edited"
+
+# Package 6 judge calibration card (calibration-plan.md). Owner labels live under the eval home, never in the repo.
+CALIB_REL = RUNS_REL / "calibration"  # runs/calibration/<card_id>/card.{json,md}: aggregates only
+EVAL_HOME_ENV = "BRAND_STUDIO_EVAL_HOME"  # tests point it at tmp; default Path.home() / EVAL_HOME_DEFAULT
+EVAL_HOME_DEFAULT = ".brand-studio-eval"
+CALIB_PROFILE_REL = Path("fixtures") / "profile_digital.json"  # default --profile, relative to the root
+CALIB_K = 5  # raw samples per judge per item (EVAL-PLAN 4)
+CALIB_MAJORITY = 3  # judge label = 3 of 5 valid samples
+CALIB_BUDGET_USD = 40.0  # guess: 60 items x 5 x ~$0.13; stop and mark the card "stopped: budget"
+KAPPA_BAR, KAPPA_LOWER_BAR, FLIP_BAR = 0.6, 0.4, 0.10
+CODEX_NO_KEY = "not run: no OPENAI_API_KEY"
+CALIB_NOT_RUN_BUDGET = "not run: budget"
+CALIB_STOPPED = "stopped: budget"
+CODEX_LOGIN_TIMEOUT_S = 60
+CARD_ID_RE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-f]{8}"
+
+# Package 5 rejection memory (rejection-memory-plan.md). Owner data lives under home, never in the repo or sandbox.
+MEMORY_DIR_PARTS = (".brand-studio", "memory")  # under Path.home(), resolved at call time
+MEMORY_DIR_MODE, MEMORY_FILE_MODE = 0o700, 0o600
+LEARNING_MIN_DECISIONS = 10  # non-Adobe sealed decisions before learning may be enabled (orchestrator brief)
+MEMORY_DEFAULT_PROFILE = "fixtures/profile_digital.json"  # tasks do not record their profile path
+MEMORY_JUDGE_ENV = "STUDIO_MEMORY_JUDGE"  # =1: owner opts the regression set into live judge calls
+PROPOSAL_ID_RE = r"^P-[0-9]{3,}$"
+PROPOSAL_KEYS = ("palette", "palette_max_distance", "palette_min_share", "brightness_range", "saturation_range",
+                 "banned_facts", "modes")  # never REF_KEYS, _ref_sha256, name, wordmark
+PROPOSAL_PATH_MAX = 2  # ["modes", "tone"] at most
+PROPOSAL_VALUE_MAX = 4000  # bytes of canonical JSON
+PROPOSAL_DECISIONS = ("approved", "rejected")
+PROPOSALS_FILE = "proposals.jsonl"  # under memory.memory_dir(); plan layout

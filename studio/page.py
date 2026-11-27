@@ -147,6 +147,8 @@ def api_state(root: Path, _body: dict) -> dict:
         "pending": control.pending(root=root),
         "steps": _mod("steplog").tail(STEPS_SHOWN, root=root),
         "replica": _replica_sessions(root),
+        "seal_queue": _mod("seal").queue(root),
+        "seal_problems": _mod("seal").verify(root),
     }
 
 
@@ -187,6 +189,15 @@ def api_deny(root: Path, body: dict) -> dict:
     return _mod("control").deny(_pending_id(body), actor=ACTOR, root=root)
 
 
+def api_seal(root: Path, body: dict) -> dict:
+    """One task per request (Q1). seal() validates id, decision and reason; SealRefused is a ValueError -> 400."""
+    reason = body.get("reason", "")
+    if not isinstance(reason, str):
+        raise BadRequest("field 'reason' must be a string")
+    return _mod("seal").seal(root, _require_str(body, "id"), _require_str(body, "decision"), reason,
+                             actor="owner", source=ACTOR)
+
+
 Route = Callable[[Path, dict], dict]
 ROUTES: dict[tuple[str, str], Route] = {
     ("GET", "/api/state"): api_state,
@@ -195,6 +206,7 @@ ROUTES: dict[tuple[str, str], Route] = {
     ("POST", "/api/settings"): api_settings,
     ("POST", "/api/approve"): api_approve,
     ("POST", "/api/deny"): api_deny,
+    ("POST", "/api/seal"): api_seal,
 }
 
 

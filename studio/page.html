@@ -12,7 +12,7 @@ button{font:inherit;padding:4px 10px;margin-right:6px;cursor:pointer}
 table{border-collapse:collapse;width:100%;font-size:12px}
 td,th{border-bottom:1px solid #ddd;padding:3px 6px;text-align:left;vertical-align:top}
 #status{font-weight:600}
-#msg{color:#b00020;min-height:1.4em}
+#msg,#sealproblems{color:#b00020;min-height:1.4em}
 .row{margin:4px 0}
 label{display:inline-block;min-width:200px}
 </style>
@@ -31,6 +31,9 @@ label{display:inline-block;min-width:200px}
 <div><button data-mode="default">Default</button><button data-mode="auto">Auto</button></div>
 <h2>Pending approvals</h2>
 <table><tbody id="pending"></tbody></table>
+<h2>Approval seals (one task per action; a seal is final)</h2>
+<div id="sealproblems" role="alert"></div>
+<table><tbody id="seals"></tbody></table>
 <h2>Settings</h2>
 <div id="settings"></div>
 <h2>Replica viewers (open from disk)</h2>
@@ -93,6 +96,26 @@ function renderPending(items) {
     td.append(ok, no); tr.append(td); body.append(tr);
   }
 }
+function renderSeals(items, problems) {
+  $("sealproblems").textContent = problems.length ? "Seal chain problems: " + problems.join("; ") : "";
+  const body = $("seals"); const a = document.activeElement;
+  if (body.contains(a) && a.tagName === "INPUT") return;  // keep a reason being typed
+  body.replaceChildren();
+  if (!items.length) { const tr = el("tr"); tr.append(el("td", "none")); body.append(tr); return; }
+  for (const t of items) {
+    const tr = el("tr");
+    tr.append(el("td", t.id), el("td", t.pkg), el("td", t.folder), el("td", t.asset_path || ""),
+      el("td", t.adobe_touched ? "Adobe-touched: human review only" : ""), el("td", (t.reasons || []).join("; ")));
+    const td = el("td"); const r = el("input"); r.type = "text"; r.placeholder = "reason"; r.maxLength = 500;
+    r.setAttribute("aria-label", "reason for " + t.id);
+    const ok = el("button", "Approve"); const no = el("button", "Reject"); no.disabled = true;
+    r.addEventListener("input", () => { no.disabled = !r.value.trim(); });
+    const send = (decision) => { r.blur(); post("/api/seal", {id: t.id, decision, reason: r.value}); };
+    ok.addEventListener("click", () => send("approved"));
+    no.addEventListener("click", () => send("rejected"));
+    td.append(r, ok, no); tr.append(td); body.append(tr);
+  }
+}
 function renderSteps(steps) {
   const head = $("stephead"); if (!head.childElementCount) for (const c of COLS) head.append(el("th", c));
   const body = $("steps"); body.replaceChildren();
@@ -110,6 +133,7 @@ async function refresh() {
     const st = d.state && d.state.state !== undefined ? d.state.state : d.state;
     $("status").textContent = "state: " + st + "   mode: " + d.mode;
     renderPending(d.pending || []); renderSettings(d.fields || []); renderSteps(d.steps || []); renderReplica(d.replica || []);
+    renderSeals(d.seal_queue || [], d.seal_problems || []);
   } catch (e) { say(e.message); }
 }
 for (const b of document.querySelectorAll("button[data-state]")) b.addEventListener("click", () => post("/api/control", {state: b.dataset.state}));

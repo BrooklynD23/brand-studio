@@ -188,3 +188,99 @@ def test_escape_codes_from_herdr_never_reach_a_screen():
     for lines in screens:
         assert lines
         assert all("\x1b" not in t and "\x07" not in t for t, _ in lines)
+
+
+# ---- seal from the cockpit (seal-plan row C) ----
+import hashlib
+
+from herd_tui import autostart
+
+
+def _sealable_root(tmp_path, monkeypatch, task_id="T-001"):
+    """tmp root with one passed task whose critic recorded the asset sha (plan fixture shape)."""
+    asset = tmp_path / "out" / "spring" / f"{task_id}.png"
+    asset.parent.mkdir(parents=True)
+    asset.write_bytes(b"png bytes")
+    critic = {"stage1": {"ok": True}, "stage2": {"ok": True}, "profile_hash": "sha256:" + "a" * 64,
+              "asset": {"kind": "file", "path": f"out/spring/{task_id}.png",
+                        "sha256": hashlib.sha256(b"png bytes").hexdigest()}}
+    task = {"id": task_id, "role": "asset-editor", "pkg": "spring", "round": 1, "inputs": {},
+            "output_dir": "out/spring", "adobe_touched": False, "status": "passed", "critic": critic}
+    (tmp_path / "tasks" / "passed").mkdir(parents=True)
+    (tmp_path / "tasks" / "passed" / f"{task_id}.json").write_text(json.dumps(task))
+    monkeypatch.setenv("STUDIO_ROOT", str(tmp_path))  # step log stays in the tmp root
+    return tmp_path
+
+
+def test_cockpit_approve_line_seals_task(tmp_path, monkeypatch):
+    monkeypatch.delenv("STUDIO_ROLE", raising=False)
+    root = _sealable_root(tmp_path, monkeypatch)
+    line = autostart.seal_line("approve T-001 Looks Good", root)
+    assert "T-001" in line and "approved" in line, line
+    sealed = json.loads((root / "tasks" / "approved" / "T-001.json").read_text())
+    assert sealed["seal"]["reason"] == "Looks Good"  # case kept
+    assert sealed["seal"]["source"] == "cockpit"
+    assert not (root / "tasks" / "passed" / "T-001.json").exists()
+
+
+def test_cockpit_keeps_studio_role(tmp_path, monkeypatch):
+    root = _sealable_root(tmp_path, monkeypatch)
+    monkeypatch.setenv("STUDIO_ROLE", "asset-editor")
+    line = autostart.seal_line("approve T-001 ok", root)
+    assert "owner-only" in line, line
+    assert (root / "tasks" / "passed" / "T-001.json").exists()
+    assert not (root / "tasks" / "approved").exists()
+
+
+@pytest.mark.parametrize("text, expect", [
+    ("approve", "Type approve"),
+    ("reject T-001", "needs a reason"),
+    ("approve --root /etc", "Not a task id"),
+    ("approve T-001 T-002", None),  # extra words are the reason, never a second id
+    ("seal T-001", "Type approve"),
+])
+def test_seal_line_parses_before_running(text, expect, monkeypatch):
+    ran = []
+    monkeypatch.setattr(autostart, "_studio", lambda *a, **k: ran.append(a) or (0, "{}", ""))
+    line = autostart.seal_line(text, ROOT)
+    if expect is None:
+        assert ran and ran[0][0][-3:] == ["T-001", "--reason", "T-002"]
+    else:
+        assert expect in line and not ran, line
+
+
+def test_queue_line_summarises_queue(tmp_path, monkeypatch):
+    monkeypatch.delenv("STUDIO_ROLE", raising=False)
+    root = _sealable_root(tmp_path, monkeypatch)
+    assert autostart.queue_line(root) == "1 to seal: T-001. Seal chain intact."
+
+
+def test_plain_approve_keeps_case(capsys):
+    from herd_tui import plain
+    state = plain._State()
+    assert plain._command(state, "approve T-1 OK", None) is state
+    assert "T-1" in capsys.readouterr().out  # the id reached seal_line un-lowercased
+
+
+def _bare_app():
+    from herd_tui import app
+    a = object.__new__(app._App)
+    a.sealing, a.change, a.notice, a.takeover, a.aborting = None, "", "", None, False
+    a.views = [app.MAIN]
+    return a
+
+
+def test_app_v_prompt_types_cancels_and_runs():
+    a = _bare_app()
+    assert a._key(ord("v")) and a.sealing == ""
+    for ch in "approve Qx":
+        assert a._key(ord(ch))  # q types, never quits, while the prompt is up
+    a._key(127)  # backspace
+    assert a.sealing == "approve Q"
+    a._key(27)  # Esc cancels, nothing runs
+    assert a.sealing is None and a.change == "Seal cancelled."
+    a._key(ord("v"))
+    for ch in "approve t-1":
+        a._key(ord(ch))
+    a._key(10)
+    assert a.sealing is None and "Not a task id: t-1" in a.change
