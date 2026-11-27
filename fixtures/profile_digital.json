@@ -8,5 +8,6 @@
   "palette_min_share": 0.10,
   "brightness_range": [40, 220],
   "saturation_range": [0, 180],
-  "banned_facts": ["6 layers", "six layers"]
+  "banned_facts": ["6 layers", "six layers"],
+  "modes": {"size": "block", "palette": "block", "tone": "block", "banned_facts": "block", "consent": "block"}
 }

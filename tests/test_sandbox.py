@@ -20,10 +20,14 @@ import json, os, sys
 sys.stdin.read()
 with open(os.environ["FAKE_LS"], "w") as f:
     json.dump(sorted(os.listdir(".")), f)
+n_path = os.environ["FAKE_LS"] + ".n"
+n = int(open(n_path).read()) if os.path.exists(n_path) else 0
+open(n_path, "w").write(str(n + 1))
 ok = os.environ.get("FAKE_PASS", "1") == "1"
 v = {"pass": ok, "reasons": [] if ok else ["off brand"]}
-print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "total_cost_usd": 0.1,
-                  "structured_output": v}))
+bad = n >= int(os.environ.get("FAKE_GOOD_N", "99"))  # later calls fail schema but still bill
+print(json.dumps({"type": "result", "subtype": "success", "is_error": False,
+                  "total_cost_usd": 0.05 if bad else 0.1, "structured_output": {"x": 1} if bad else v}))
 """
 COPY = "Three two-layer boards, built by students"
 
@@ -194,7 +198,7 @@ def test_approved_critique_cost_reaches_ledger(tmp_path, fake_claude):  # review
     assert out["status"] == "paused", out
     done = control.approve(out["pending_id"], "owner-cli", root=tmp_path)
     assert done["status"] == "ok", done
-    assert _steplog_spent(tmp_path, "spring") == 0.1
+    assert _steplog_spent(tmp_path, "spring") == pytest.approx(0.2)  # 2 samples x 0.1
 
 
 def test_failed_stage2_cost_reaches_ledger(tmp_path, monkeypatch, fake_claude):  # review wk3 item 2
@@ -205,7 +209,18 @@ def test_failed_stage2_cost_reaches_ledger(tmp_path, monkeypatch, fake_claude): 
     src = f'def main(api):\n    return api.critique.run(task_id="T-042", profile="profile.json", text={COPY!r})\n'
     out = run_script(src, root=tmp_path)
     assert out["status"] == "completed" and out["result"]["path"] == "tasks/inbox/T-042-r2.json", out
-    assert _steplog_spent(tmp_path, "spring") == 0.1
+    assert _steplog_spent(tmp_path, "spring") == pytest.approx(0.2)  # 2 samples x 0.1
+
+
+def test_stage2_error_cost_reaches_ledger(tmp_path, monkeypatch, fake_claude):  # fixer pkg1 item 1
+    shutil.copy(ROOT / "fixtures" / "profile_digital.json", tmp_path / "profile.json")
+    _task(tmp_path, "done")
+    monkeypatch.setenv("STUDIO_MODE", "auto")
+    monkeypatch.setenv("FAKE_GOOD_N", "1")  # 1 good sample, then 2 schema failures
+    src = f'def main(api):\n    return api.critique.run(task_id="T-042", profile="profile.json", text={COPY!r})\n'
+    out = run_script(src, root=tmp_path)
+    assert out["status"] == "completed" and out["result"]["path"] == "tasks/human/T-042.json", out
+    assert _steplog_spent(tmp_path, "spring") == pytest.approx(0.2)  # 0.1 good + 2 x 0.05 schema-failed
 
 
 def test_planted_critic_cost_not_counted(tmp_path, monkeypatch):  # review wk3 item 2

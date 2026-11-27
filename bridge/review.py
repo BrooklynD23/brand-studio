@@ -20,17 +20,22 @@ def _check_critic(c: dict) -> None:
         raise ValueError("invalid critic verdict")
 
 
-def route_human(root: Path, task: dict, reason: str) -> Path:
-    """Send a task straight to the human queue with one reason (no verdict to route)."""
+def route_human(root: Path, task: dict, reason: str, critic: dict | None = None) -> Path:
+    """Send a task to the human queue with a reason; critic (if any) is stored and its reasons appended."""
     validate_task(task)
-    return _put(root, "human", {**task, "status": "human_queue", "reasons": [reason]})
+    if critic is None:
+        return _put(root, "human", {**task, "status": "human_queue", "reasons": [reason]})
+    _check_critic(critic)
+    return _put(root, "human", {**task, "status": "human_queue", "reasons": [reason, *critic["reasons"]],
+                                "critic": critic})
 
 
 def route_review(root: Path, task: dict, critic: dict) -> Path:
     validate_task(task)
     _check_critic(critic)
     if task["adobe_touched"] is not False:
-        return _put(root, "human", {**task, "status": "human_review", "hints": critic["reasons"]})
+        hints = [f["text"] for f in critic.get("findings", [])] or critic["reasons"]
+        return _put(root, "human", {**task, "status": "human_review", "hints": hints, "critic": critic})
     if critic["pass"]:
         return _put(root, "passed", {**task, "status": "passed", "critic": critic})
     if task["round"] < 3:

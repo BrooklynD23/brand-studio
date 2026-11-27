@@ -1,4 +1,5 @@
 """Stage 1 + stage 2 wiring: fake claude binary stands in for the external judge."""
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -15,9 +16,13 @@ from bridge.critique import critique_task
 PROFILE = critic.load_profile(ROOT / "fixtures" / "profile_digital.json")
 FAKE = """#!/usr/bin/env python3
 import os, sys
-open(os.environ["FAKE_MARKER"], "a").write("called\\n")
+import json
+m = os.environ["FAKE_MARKER"]
+n = len(open(m).readlines()) if os.path.exists(m) else 0
+open(m, "a").write("called\\n")
 sys.stdin.read()
-sys.stdout.write(os.environ.get("FAKE_CLAUDE_STDOUT", ""))
+seq = os.environ.get("FAKE_CLAUDE_SEQ")
+sys.stdout.write(json.loads(seq)[min(n, len(json.loads(seq)) - 1)] if seq else os.environ.get("FAKE_CLAUDE_STDOUT", ""))
 sys.exit(int(os.environ.get("FAKE_EXIT", "0")))
 """
 GOOD_COPY = "Three two-layer boards, built by students"
@@ -40,9 +45,20 @@ def marker(tmp_path, monkeypatch):
     return m
 
 
+def _envelope(verdict: dict) -> str:
+    return json.dumps({"type": "result", "subtype": "success", "is_error": False, "structured_output": verdict})
+
+
 def claude_says(monkeypatch, verdict) -> None:
-    out = {"type": "result", "subtype": "success", "is_error": False, "structured_output": verdict}
-    monkeypatch.setenv("FAKE_CLAUDE_STDOUT", json.dumps(out))
+    monkeypatch.setenv("FAKE_CLAUDE_STDOUT", _envelope(verdict))
+
+
+def claude_seq(monkeypatch, *verdicts) -> None:
+    monkeypatch.setenv("FAKE_CLAUDE_SEQ", json.dumps([_envelope(v) for v in verdicts]))
+
+
+LOG_FACTS = {**PROFILE, "modes": {**PROFILE["modes"], "banned_facts": "log"}}
+BAD_FACT = "We build 6 layers of boards"
 
 
 def read(p: Path) -> dict:
@@ -113,3 +129,56 @@ def test_stage2_fail_round3_goes_to_human(tmp_path, marker, monkeypatch):
     p = critique_task(tmp_path, task(id="T-001-r3", round=3), PROFILE, text=GOOD_COPY)
     assert p == tmp_path / "tasks/human/T-001-r3.json"
     assert read(p)["reasons"] == ["still off tone"]
+
+
+def test_split_samples_go_to_human_with_both_reasons(tmp_path, marker, monkeypatch):
+    claude_seq(monkeypatch, {"pass": True, "reasons": ["on brand"]}, {"pass": False, "reasons": ["off tone"]})
+    p = critique_task(tmp_path, task(), PROFILE, text=GOOD_COPY)
+    assert p == tmp_path / "tasks/human/T-001.json"
+    t = read(p)
+    assert t["critic"]["agreement"] == "split"
+    assert t["reasons"][0] == "judge samples disagree (k=3)"
+    assert {"on brand", "off tone"} <= set(t["reasons"])
+
+
+def test_log_finding_rides_on_passed_task(tmp_path, marker, monkeypatch):
+    claude_says(monkeypatch, {"pass": True, "reasons": ["on brand"]})
+    p = critique_task(tmp_path, task(), LOG_FACTS, text=BAD_FACT)
+    assert p == tmp_path / "tasks/passed/T-001.json"
+    findings = read(p)["critic"]["stage1"]["findings"]
+    assert [(f["rule"], f["mode"]) for f in findings] == [("banned_facts", "log")]
+    assert marker.exists()
+
+
+def test_adobe_log_findings_become_hints_not_judge_input(tmp_path, marker, monkeypatch):
+    claude_says(monkeypatch, {"pass": True, "reasons": []})
+    p = critique_task(tmp_path, task(adobe_touched=True), LOG_FACTS, text=BAD_FACT)
+    t = read(p)
+    assert p == tmp_path / "tasks/human/T-001.json"
+    assert any("6 layers" in h for h in t["hints"])
+    assert t["critic"]["profile_hash"] == critic.profile_hash(LOG_FACTS)
+    assert not marker.exists()
+
+
+def test_stage2_error_human_task_carries_profile_hash(tmp_path, marker, monkeypatch):
+    monkeypatch.setenv("FAKE_EXIT", "7")
+    p = critique_task(tmp_path, task(), PROFILE, text=GOOD_COPY)
+    assert p == tmp_path / "tasks/human/T-001.json"
+    assert read(p)["critic"]["profile_hash"] == critic.profile_hash(PROFILE)
+
+
+def test_routed_task_records_asset_ref(tmp_path, marker, monkeypatch):
+    claude_says(monkeypatch, {"pass": True, "reasons": ["on brand"]})
+    p = critique_task(tmp_path, task(), PROFILE, text=GOOD_COPY)
+    assert read(p)["critic"]["asset"] == {"kind": "text", "path": None,
+                                          "sha256": hashlib.sha256(GOOD_COPY.encode()).hexdigest()}
+    img = tmp_path / "art" / "psd_render.png"
+    img.parent.mkdir()
+    Image.new("RGB", (10, 10), "#ff00ff").save(img)
+    p = critique_task(tmp_path, task(id="T-002", adobe_touched=True), PROFILE, image=img)
+    assert read(p)["critic"]["asset"] == {"kind": "file", "path": "art/psd_render.png",
+                                          "sha256": hashlib.sha256(img.read_bytes()).hexdigest()}
+    p = critique_task(tmp_path, task(id="T-003", adobe_touched=True), PROFILE, image=img, text=GOOD_COPY)
+    assert read(p)["critic"]["asset"] == {"kind": "file", "path": "art/psd_render.png",
+                                          "sha256": hashlib.sha256(img.read_bytes()).hexdigest(),
+                                          "text_sha256": hashlib.sha256(GOOD_COPY.encode()).hexdigest()}

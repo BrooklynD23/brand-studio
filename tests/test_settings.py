@@ -164,10 +164,12 @@ def test_judge_uses_settings_model_and_timeout(cfg, bins, monkeypatch):
 
     monkeypatch.setattr(judge.subprocess, "run", spy)
     v = judge.run_stage2(TASK, {}, PASS1, text="hello")
-    (cmd,) = bins()
-    assert cmd[cmd.index("--model") + 1] == "claude-sonnet-5-5" and v["model"] == "claude-sonnet-5-5"
-    assert cmd[cmd.index("--max-budget-usd") + 1] == "0.25"
-    assert timeouts == [42]
+    cmds = bins()
+    assert len(cmds) == 2 and v["model"] == "claude-sonnet-5-5"
+    for cmd in cmds:
+        assert cmd[cmd.index("--model") + 1] == "claude-sonnet-5-5"
+        assert cmd[cmd.index("--max-budget-usd") + 1] == "0.25"
+    assert timeouts == [42, 42]
 
 
 def test_codex_backup_off_by_default(cfg, bins, monkeypatch):
@@ -175,7 +177,7 @@ def test_codex_backup_off_by_default(cfg, bins, monkeypatch):
     monkeypatch.setenv("FAKE_EXIT", "1")
     with pytest.raises(judge.Stage2Error):
         judge.run_stage2(TASK, {}, PASS1, text="hello")
-    assert [c[0] for c in bins()] == ["claude"]  # codex never ran
+    assert [c[0] for c in bins()] == ["claude"] * 3  # codex never ran
 
 
 def test_team_pane_ignores_every_env_override(cfg, monkeypatch):  # review wk3 item 3
