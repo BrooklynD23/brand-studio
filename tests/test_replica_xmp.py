@@ -84,7 +84,7 @@ def test_zero_values_no_step_and_unknown_or_raw_wb_listed():
         'crs:Temperature="5500" crs:Sharpness="40"'
     ))
     assert [(s["op"], s["value"]) for s in steps] == [("shadows", 10)]
-    assert "sharpening and noise not reproduced in replica: crs:Sharpness=40" in skipped
+    assert "sharpening and noise not reproduced in replica: crs:Sharpness" in skipped
     assert any("crs:Temperature" in s for s in skipped)
 
 
@@ -125,8 +125,8 @@ def test_real_packet_with_edits_gives_canonical_steps_and_no_default_notes():
 def test_non_default_hsl_values_give_one_family_note():
     _, skipped = steps_from_xmp(_wrap(
         'crs:HueAdjustmentRed="+10" crs:SaturationAdjustmentBlue="-20" crs:HueAdjustmentAqua="0"'))
-    assert skipped == [("HSL not reproduced in replica: crs:HueAdjustmentRed=+10, "
-                        "crs:SaturationAdjustmentBlue=-20")]
+    assert skipped == [("HSL not reproduced in replica: crs:HueAdjustmentRed, "
+                        "crs:SaturationAdjustmentBlue")]
 
 
 def test_raw_file_sharpness_edited_to_zero_is_reported_default_is_not():
@@ -134,7 +134,7 @@ def test_raw_file_sharpness_edited_to_zero_is_reported_default_is_not():
     _, skipped = steps_from_xmp(_wrap(raw + 'crs:Sharpness="40" crs:SharpenRadius="+1.0" crs:GrainSize="25"'))
     assert skipped == []
     _, skipped = steps_from_xmp(_wrap(raw + 'crs:Sharpness="0" crs:SharpenDetail="0"'))
-    assert skipped == ["sharpening and noise not reproduced in replica: crs:Sharpness=0, crs:SharpenDetail=0"]
+    assert skipped == ["sharpening and noise not reproduced in replica: crs:Sharpness, crs:SharpenDetail"]
 
 
 def test_large_image_without_packet_says_only_first_bytes_searched(tmp_path, monkeypatch, capsys):

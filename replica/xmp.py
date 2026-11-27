@@ -29,6 +29,8 @@ AGENT = "lightroom"
 SOURCE = "xmp"
 FORBIDDEN = ("<!DOCTYPE", "<!ENTITY")
 DAB_RE = re.compile(r"d\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)")
+# ASCII only: float() also takes fullwidth digits and "_" ("5_0"), which Lightroom never writes
+NUM_RE = re.compile(r"[-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?")
 ALREADY_APPLIED_NOTE = ("settings already applied in this file (exported image); "
                         "export with Original + Settings to get edit values")
 DEFAULT_WORDS = {"", "false", "linear"}
@@ -112,6 +114,7 @@ KNOWN_TOP = ({p.attr for p in GLOBALS} | set(CROP_ATTRS) | set(NOTED) | METADATA
 KNOWN_CORRECTION = ({p.attr for p in LOCALS}
                     | {"What", "CorrectionAmount", "CorrectionActive", "CorrectionName",
                        "CorrectionSyncID", "CorrectionMasks"})
+KNOWN_MASKS = ("Mask/Image", "Mask/RangeMask", "Mask/Polygon", "Mask/Paint", "Mask/Gradient", "Mask/CircularGradient")
 AI_WORDS = ("subject", "sky", "background", "person", "people", "object", "range",
             "depth", "luminance", "color")
 
@@ -168,7 +171,7 @@ def _is_default(name: str, raw: str | ET.Element, defaults: dict[str, float] = N
 
 
 def _top_notes(props: dict) -> list[str]:
-    """Notes for top-level attributes: raw WB, unknown and known-but-not-reproduced families."""
+    """Top-level notes (raw WB, unknown, not-reproduced families): attribute names only, never values."""
     notes: list[str] = []
     families: dict[str, list[str]] = {}
     raw_ext = Path(str(props.get("RawFileName", ""))).suffix.lower()
@@ -179,7 +182,7 @@ def _top_notes(props: dict) -> list[str]:
         elif name in KNOWN_TOP or _is_default(name, raw, defaults):
             continue
         elif family := next((f for f, pre in FAMILIES if name.startswith(pre)), None):
-            families.setdefault(family, []).append(f"crs:{name}={_text_value(raw)[:60]}")
+            families.setdefault(family, []).append(f"crs:{name}")
         else:
             notes.append(f"unknown: crs:{name}")
     return notes + [f"{f} not reproduced in replica: {', '.join(v)}"[:300]
@@ -243,10 +246,9 @@ def _items(container: ET.Element) -> list[dict[str, str | ET.Element]]:
 
 
 def _num(raw: object) -> float | None:
-    try:
-        return float(raw) if isinstance(raw, str) else None
-    except ValueError:
+    if not isinstance(raw, str) or not NUM_RE.fullmatch(raw.strip()):
         return None
+    return float(raw)
 
 
 def _step(op: str, value: object, mask: dict | None, reason: str) -> dict:
@@ -260,7 +262,7 @@ def _value_step(p: Param, raw: object, mask: dict | None, where: str,
         return []
     value = _num(raw)
     if value is None:
-        skipped.append(f"bad value: crs:{p.attr}={str(raw)[:40]}{where}")
+        skipped.append(f"bad value: crs:{p.attr} (not an ASCII number){where}")
         return []
     value = round(value * p.scale * amount, 4)
     if value == 0:
@@ -389,8 +391,8 @@ def _radial(props: dict) -> dict | None:
 def _unsupported(what: str, subtype: object) -> dict:
     words = f"{what} {subtype or ''}".lower()
     kind = next((w for w in AI_WORDS if w in words), None)
-    label = what or "unknown"
-    if subtype:
-        label += f" (MaskSubType {subtype})"
+    label = what if what in KNOWN_MASKS else "unknown"  # XMP text never reaches a note
+    if (sub := _num(subtype)) is not None:
+        label += f" (MaskSubType {sub:g})"
     note = f"Not reproduced in replica: {kind or label} mask"
     return {"type": "unsupported", "what": label[:80], "note": note[:300]}
