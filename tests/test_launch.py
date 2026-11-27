@@ -91,6 +91,10 @@ def test_team_panes_get_owner_only_deny_rules(tmp_path, args, agents):
         assert {"Read(runs/studio/page.json)", "Bash(*page.json*)", "Bash(*studio config set*)",
                 "Bash(*studio mode*)", "Bash(*studio approve*)", "Bash(*studio deny*)",
                 "Edit(config/**)", "Write(config/**)"} <= set(rules)
+        # pkgs 2-6: seal, passport, memory, rules, calibrate are owner-only; keys, memory and eval labels stay unread
+        assert {"Bash(*studio reject*)", "Bash(*studio passport*)", "Bash(*studio memory*)", "Bash(*studio rules*)",
+                "Bash(*studio calibrate*)", "Read(~/.brand-studio/**)", "Read(~/.brand-studio-eval/**)",
+                "Bash(*.brand-studio*)"} <= set(rules)
 
 
 def test_code_mode_prompt_answered_once(tmp_path):

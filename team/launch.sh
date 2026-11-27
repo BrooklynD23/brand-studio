@@ -32,6 +32,9 @@ DENY_RULES=(
   'Edit(config/**)' 'Write(config/**)' 'Edit(runs/studio/**)' 'Write(runs/studio/**)'
   'Read(runs/studio/page.json)' 'Bash(*page.json*)'
   'Bash(*studio config set*)' 'Bash(*studio mode*)' 'Bash(*studio approve*)' 'Bash(*studio deny*)'
+  # pkgs 2-6: owner-only seal/passport/memory/rules/calibrate; signing keys, rejection memory and eval labels
+  'Bash(*studio reject*)' 'Bash(*studio passport*)' 'Bash(*studio memory*)' 'Bash(*studio rules*)'
+  'Bash(*studio calibrate*)' 'Read(~/.brand-studio/**)' 'Read(~/.brand-studio-eval/**)' 'Bash(*.brand-studio*)'
 )
 PANE_SETTINGS="$(jq -cn '{permissions: {deny: $ARGS.positional}}' --args "${DENY_RULES[@]}")"
 
