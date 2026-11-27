@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Bounds for config/studio.json (week 3 plan WP1). Defaults live here only. Model ids are an enum: a typo or a banned vendor cannot load.",
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {
+    "claude_model": {
+      "enum": [
+        "claude-opus-5-5",
+        "claude-sonnet-5-5",
+        "claude-haiku-5-5"
+      ]
+    }
+  },
+  "properties": {
+    "mode": {
+      "enum": [
+        "default",
+        "auto"
+      ],
+      "default": "default"
+    },
+    "judge": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "$ref": "#/$defs/claude_model",
+          "default": "claude-opus-5-5"
+        },
+        "timeout_s": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 600,
+          "default": 180
+        },
+        "budget_usd": {
+          "type": "number",
+          "minimum": 0.05,
+          "maximum": 2,
+          "default": 0.5
+        },
+        "codex_backup": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "package_usd": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 50,
+          "default": 10
+        }
+      }
+    },
+    "sandbox": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "timeout_s": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 300,
+          "default": 60
+        },
+        "max_calls": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "default": 200
+        }
+      }
+    },
+    "roles": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "model"
+        ],
+        "properties": {
+          "model": {
+            "$ref": "#/$defs/claude_model"
+          }
+        }
+      }
+    },
+    "replica": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "preview_max": {
+          "type": "integer",
+          "minimum": 256,
+          "maximum": 4096,
+          "default": 1600
+        }
+      }
+    },
+    "herd": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "poll_s": {
+          "type": "number",
+          "minimum": 0.25,
+          "maximum": 10,
+          "default": 1
+        }
+      }
+    },
+    "team": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "autostart": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    }
+  }
+}
