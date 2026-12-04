@@ -31,5 +31,13 @@
 | Q14 | C2PA signing credential | Self-signed ES256 dev certificate; validators report signingCredential.untrusted (expected). Key and cert in ~/.brand-studio/keys/ (mode 0600), never in the repo, read only by host-side seal code, never visible inside the bwrap sandbox |
 | Q15 | C2PA manifest content | Attached at the Approval Seal: c2pa.opened on the original photo ingredient (c2pa.ingredient.v3), then c2pa.edited / c2pa.cropped per replica step (c2pa.color_adjustments is deprecated); digitalSourceType digitalCapture for non-generative edits, trainedAlgorithmicMedia / compositeWithTrainedAlgorithmicMedia for future generative steps; plus the owner's approval |
 | Q16 | Judge vendors | Claude Opus primary (same-vendor, logged). Codex backup stays off until the owner turns off ChatGPT training or uses an API key |
+## 2026-12-04 (owner answers to the package 7 and 8 questions)
+
+| # | Decision | Choice |
+|---|---|---|
+| Q17 | Demo footage | Abstract clips generated with ffmpeg in DIGITAL palette colours (owned, no people) |
+| Q18 | Demo audio | One instrumental track (no lyrics) under a no-copyright licence (CC0 / public domain), licence recorded with the file |
+| Q19 | Mode while recording | Auto mode, approved once by the owner from the owner's own shell before `studio demo start` |
+| Q20 | Reel C2PA source type | compositeCapture (layout A: c2pa.created, c2pa.placed per clip, c2pa.edited) |
 
 Sources: docs/plans/novelty-plan.md (D1-D5), docs/eval/EVAL-PLAN.md section 9, docs/plans/week3-plan.md.

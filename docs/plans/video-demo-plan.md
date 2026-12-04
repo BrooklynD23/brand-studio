@@ -76,10 +76,10 @@ The template carries no task fields. For brand-critic: `"Run critique.run(task_i
 1. Refuses to start (exit 2) when `STUDIO_ROLE` is in env (any value), `runs/STOP` exists, state != running, or mode is `default` without `--allow-pauses`. It prints the mode and never changes it (D2).
 2. **D1 / scope 5a / conflict 8:** in Default mode each critique.run parks in pending/. The runner waits and shows "approve on page". Auto mode only takes effect when the owner runs `studio mode auto` in their own shell before `demo start`. No cron, no scheduler, no unattended start: the runner is a foreground process the owner started.
 3. **Q1:** stops at tasks/passed/ with Outcome awaiting_seal and prints `press v in herd: approve T-105 <reason>`. It never calls seal, approve-asset or passport, which are also covered by the deny rules.
-4. **Pane safety:** never prompts pane `w3:p1` (DEMO_PROTECTED_PANE), a focused pane, or a pane that is not idle. If studio-lead sits on w3:p1, it prints the T-100 kickoff line for the owner to type there. It never sends keys and never answers a permission prompt. A blocked pane makes the runner wait and say so.
+4. **Pane safety:** never prompts pane `<workspace>:p1` (DEMO_PROTECTED_PANE, w3 by default), a focused pane, or a pane that is not idle. If studio-lead sits on w3:p1, it prints the T-100 kickoff line for the owner to type there. It never sends keys and never answers a permission prompt. A blocked pane makes the runner wait and say so.
 5. **Never runs team/launch.sh**, with or without --apply. It refuses with "start the team with ./herd" if a roster agent is missing.
 6. **Budget:** before each brand-critic nudge it reads `steplog.spent_usd(pkg)`. If spend plus judge.budget_usd would pass budget.package_usd ($10), it stops with Outcome budget.
-7. **Kill switch:** checks control.gate() on every poll. STOP or aborted gives Outcome aborted at once.
+7. **Kill switch:** checks control.gate() on every poll. STOP or aborted gives Outcome aborted at once; paused or human_control mid-run makes it wait (no nudges) until resume or handback, still bounded by the run timeout.
 8. **Conflict 5:** stops if any seen task has `adobe_touched: true` or an input path outside sources/demo, runs/demo, tasks or fixtures. Premiere and Photoshop are never invoked (Pillow and ffmpeg only).
 9. **B1/B5:** no export, post or upload op exists. The demo ends at the seal record and the passport.
 
@@ -162,3 +162,11 @@ The template carries no task fields. For brand-critic: `"Run critique.run(task_i
 2. Audio: silent reel (default) vs one owned track (pkg 7 must then mix it; passport ingredient added).
 3. Mode for the recording: Auto, approved once (default). The alternative is Default, which shows one pause and an approve on camera (+1 min).
 4. If studio-lead is on w3:p1: you type the one kickoff line there (default). The alternative is to move studio-lead to another pane.
+
+
+## 16. Owner answers (2026-12-04, decisions.md Q17-Q20) — these override defaults above
+1. Footage: abstract lavfi clips in DIGITAL palette colours (read the hex values from fixtures/profile_digital.json palette; gradients/shapes/motion only, no text, no people).
+2. Audio: fixtures/audio/hidrosfera_60s.m4a (CC0 instrumental, licence record fixtures/audio/LICENSE.md). The brief carries "audio": "fixtures/audio/hidrosfera_60s.m4a"; studio-lead passes it into T-101/T-104 inputs; director copies it into T-105 inputs.audio; asset-editor calls render.reel(..., audio=...). The reel is no longer silent; stage 1 video.audio for the demo is "any" or "required". demo_clips.write_rights adds one row for the track (license=CC0, source URL from LICENSE.md).
+3. Mode: Auto, approved once by the owner (`studio mode auto` in the owner's shell) before `studio demo start`.
+4. Reel C2PA: compositeCapture (package 7 layout A). D5 accepts compositeCapture.
+Role files: roles/studio-lead.md, roles/director.md, roles/asset-editor.md get the brief/audio hand-off lines (owned by P8-B).
