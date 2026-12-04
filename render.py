@@ -2,6 +2,7 @@
 import hashlib
 import json
 import logging
+import os
 import subprocess
 import tempfile
 import unicodedata
@@ -184,12 +185,13 @@ def _caption_png(text: str, dest: Path) -> None:
     img.save(dest, format="PNG")
 
 
-def _card_png(root: Path, card: Card, total: float, i: int, dest: Path) -> Path:
-    """Re-encode the card so its metadata is dropped; returns the resolved source path."""
+def _card_png(root: Path, card: Card, total: float, i: int, dest: Path) -> tuple[Path, str]:
+    """Re-encode the card so its metadata is dropped; returns the resolved source path and its pre-read sha256."""
     if card.kind not in CARD_KINDS:
         raise ValueError(f"card {i} kind {card.kind!r} not in {CARD_KINDS}")
     _window(card.start_s, card.end_s, total, f"card {i}")
     src = _inside(root, card.png, f"card {i}")
+    sha = _sha256(src)
     try:
         with Image.open(src) as img:
             img.load()
@@ -198,7 +200,7 @@ def _card_png(root: Path, card: Card, total: float, i: int, dest: Path) -> Path:
             img.convert("RGBA").save(dest, format="PNG")
     except OSError as e:
         raise ValueError(f"card {i} cannot be opened as an image: {e}") from e
-    return src
+    return src, sha
 
 
 def build_reel_cmd(shots: list[Shot], overlays: list[tuple[Path, float, float]], out: Path,
@@ -246,8 +248,9 @@ def _sha256(path: Path) -> str:
 
 
 def _write_record(root: Path, out: Path, shots: list[Shot], captions: tuple[Caption, ...],
-                  cards: list[tuple[Path, Card]], audio: Path | None) -> Path:
-    """runs/reels/<reel_sha256>.json: root-relative paths, hashes, numbers and caption text (data only)."""
+                  cards: list[tuple[Path, Card]], audio: Path | None, hashes: dict[Path, str]) -> Path:
+    """runs/reels/<reel_sha256>.json: root-relative paths, hashes, numbers and caption text (data only).
+    hashes were taken before ffmpeg read the inputs; any input that differs now refuses the record."""
     base = root.resolve()
 
     def rel(p: Path) -> str:
@@ -257,17 +260,25 @@ def _write_record(root: Path, out: Path, shots: list[Shot], captions: tuple[Capt
     sha = _sha256(out)
     rec = {"version": 1, "reel_sha256": sha, "fps": FPS, "size": list(FORMATS["reel"]),
            "duration_s": round(sum(s.out_s - s.in_s for s in shots), 3),
-           "clips": [{"path": rel(c), "sha256": _sha256(c)} for c in clips],
+           "clips": [{"path": rel(c), "sha256": hashes[c]} for c in clips],
            "shots": [{"clip": clips.index(s.clip), "in_s": s.in_s, "out_s": s.out_s} for s in shots],
            "captions": [{"start_s": float(c.start_s), "end_s": float(c.end_s), "text": c.text} for c in captions],
-           "cards": [{"path": rel(src), "sha256": _sha256(src), "kind": c.kind, "start_s": float(c.start_s),
+           "cards": [{"path": rel(src), "sha256": hashes[src], "kind": c.kind, "start_s": float(c.start_s),
                       "end_s": float(c.end_s)} for src, c in cards],
-           "audio": None if audio is None else {"path": rel(audio), "sha256": _sha256(audio)}}
+           "audio": None if audio is None else {"path": rel(audio), "sha256": hashes[audio]}}
+    changed = sorted(rel(p) for p, h in hashes.items() if _sha256(p) != h)
+    if changed:
+        raise ValueError(f"reel inputs changed while rendering: {changed}")
     dest = root / REEL_REC_REL / f"{sha}.json"
     dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_suffix(".tmp")
-    tmp.write_text(json.dumps(reel_key.sign(rec), indent=2))  # hmac: load_reel_record refuses a forged record
-    tmp.replace(dest)
+    fd, tmp = tempfile.mkstemp(dir=dest.parent, prefix=f"{sha}.", suffix=".tmp")  # O_EXCL: a planted link is never followed
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(json.dumps(reel_key.sign(rec), indent=2))  # hmac: load_reel_record refuses a forged record
+        os.replace(tmp, dest)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
     return dest
 
 
@@ -286,12 +297,14 @@ def render_reel(root: Path, shots: list[Shot], out: Path, captions: tuple[Captio
     track = None if audio is None else _inside(root, audio, "audio")
     if track is not None and track.suffix.lower() not in AUDIO_DEMUXER:
         raise ValueError(f"audio type {track.suffix!r} not in {sorted(AUDIO_DEMUXER)}")
+    hashes = {p: _sha256(p) for p in [*dict.fromkeys(s.clip for s in checked), *([track] if track else [])]}
     with tempfile.TemporaryDirectory(prefix="reel-") as tmp:
         overlays: list[tuple[Path, float, float]] = []
         sources: list[tuple[Path, Card]] = []
         for i, card in enumerate(cards):
             png = Path(tmp) / f"card-{i}.png"
-            sources.append((_card_png(root, card, total, i, png), card))
+            src, hashes[src] = _card_png(root, card, total, i, png)
+            sources.append((src, card))
             overlays.append((png, card.start_s, card.end_s))
         for i, c in enumerate(captions):
             png = Path(tmp) / f"cap-{i}.png"
@@ -299,7 +312,7 @@ def render_reel(root: Path, shots: list[Shot], out: Path, captions: tuple[Captio
             overlays.append((png, c.start_s, c.end_s))
         out.parent.mkdir(parents=True, exist_ok=True)
         _run_ffmpeg(build_reel_cmd(checked, overlays, out, track))
-    rec = _write_record(root, out, checked, tuple(captions), sources, track)
+    rec = _write_record(root, out, checked, tuple(captions), sources, track, hashes)
     log.info("reel %s: %.3f s, %d shots, %d captions, %d cards, record %s",
              out.name, total, len(checked), len(captions), len(cards), rec.name)
     return out

@@ -198,7 +198,6 @@ def _write(tmp: Path, root: Path, rec: dict) -> None:
     """Fill tmp with the bundle files for one verified chain record."""
     asset, session = _asset(root, rec, tmp), _session(root, rec)
     original = _original(root, session)
-    copy = asset.name if asset is not None and asset.parent == tmp else None
     steps = []
     if session:  # copy first, then hash and read the copies (check-then-use on the live replica)
         _copy_replica(session, tmp / "replica")
@@ -208,6 +207,7 @@ def _write(tmp: Path, root: Path, rec: dict) -> None:
         steps = json.loads((tmp / "steps.json").read_text(encoding="utf-8"))
     ingredient = tmp / "replica" / original.name if original else None
     c2pa, extra = _signing(root, rec, asset, ingredient, steps, tmp)
+    copy = asset.name if asset is not None and asset.parent == tmp and asset.exists() else None  # reel may drop it
     source_type, disclosure = _disclosure(steps, rec)
     source_type = SOURCE_COMPOSITE_CAPTURE if extra.get("reel") else source_type
     doc = {"version": VERSION, "task_id": rec["task_id"], "pkg": rec["pkg"],

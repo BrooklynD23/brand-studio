@@ -64,12 +64,26 @@ def _sign(asset: Path, clips: list[Path], cards: list[Path], reel: dict, rec: di
             "cert_fingerprint": keys.fingerprint}
 
 
+def _tagged(asset: Path, clips: list[Path]) -> bool:
+    """An Adobe marker in the reel or any clip's tags: treated as Adobe-touched whatever the task flag says."""
+    try:
+        return any(video_frames.adobe_marker(video_frames.probe(p)) for p in (asset, *clips))
+    except video_frames.VideoError as e:
+        raise PassportRefused(f"cannot probe reel media for Adobe markers: {e}") from e
+
+
 def bundle(root: Path, rec: dict, asset: Path, tmp: Path) -> tuple[dict, dict | None]:
-    """(c2pa block, passport.json "reel" block) for a sealed video asset; asset is the bundle copy unless Adobe."""
+    """(c2pa block, passport.json "reel" block) for a sealed video asset; asset is the bundle copy unless Adobe.
+    A tagged reel or clip drops that copy: Adobe-touched bundles carry no asset (scope conflict 5)."""
     reel, adobe = rec["asset"].get("reel"), _adobe(rec)
     if not isinstance(reel, dict):
         return {"signed": False, "skipped": "adobe_touched" if adobe else "no clip record"}, None
     clips, cards = _files(root.resolve(), reel)
+    if not adobe and _tagged(asset, clips):
+        log.warning("reel %s carries an Adobe marker: unsigned, no asset copy", rec.get("task_id"))
+        adobe = True
+        if asset.parent == tmp:
+            asset.unlink()
     sheet = None if adobe else _sheet(asset, tmp)
     c2pa = {"signed": False, "skipped": "adobe_touched"} if adobe else _sign(asset, clips, cards, reel, rec, tmp)
     block = {"clips": reel.get("clips"), "shots": reel.get("shots"), "cards": reel.get("cards"),

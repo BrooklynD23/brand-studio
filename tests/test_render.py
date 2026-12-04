@@ -219,3 +219,34 @@ def test_rendered_reel_record_is_verified(tmp_path):
     out = render_reel(tmp_path, [Shot(clip, 0, 1)], tmp_path / "runs" / "r.mp4")
     rec = load_reel_record(tmp_path, sha256(out))
     assert rec is not None and reel_key.verify(rec)
+
+
+def test_clip_swapped_during_ffmpeg_refused(tmp_path, monkeypatch):  # regression: clips were hashed after ffmpeg ran
+    clip = _clip(tmp_path, "a.mp4")
+    swap = _clip(tmp_path, "b.mp4", color="blue").read_bytes()
+    real = subprocess.run
+
+    def spy(cmd, *a, **kw):  # pass-through: real ffmpeg runs, then the clip is replaced before the record
+        done = real(cmd, *a, **kw)
+        if cmd[0] == "ffmpeg":
+            clip.write_bytes(swap)
+        return done
+
+    monkeypatch.setattr(render.subprocess, "run", spy)
+    with pytest.raises(ValueError, match="changed while rendering"):
+        render_reel(tmp_path, [Shot(clip, 0, 1)], tmp_path / "runs" / "r.mp4")
+    assert not list((tmp_path / REEL_REC_REL).glob("*.json"))
+
+
+def test_record_tmp_symlink_not_followed(tmp_path):  # regression: <sha>.tmp was opened by name and followed
+    clip = _clip(tmp_path, "a.mp4")
+    out = render_reel(tmp_path, [Shot(clip, 0, 1)], tmp_path / "runs" / "r.mp4")
+    sha = sha256(out)
+    (tmp_path / REEL_REC_REL / f"{sha}.json").unlink()
+    target = tmp_path / "victim.txt"
+    target.write_text("keep")
+    (tmp_path / REEL_REC_REL / f"{sha}.tmp").symlink_to(target)
+    assert sha256(render_reel(tmp_path, [Shot(clip, 0, 1)], out)) == sha  # same inputs, same bytes
+    assert target.read_text() == "keep"
+    rec = tmp_path / REEL_REC_REL / f"{sha}.json"
+    assert not rec.is_symlink() and load_reel_record(tmp_path, sha) is not None

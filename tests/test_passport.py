@@ -373,3 +373,17 @@ def test_forged_reel_record_skips_signing(root):
     _, p = _reel_passport(root, _reel_ref(root, signed=False))
     assert p["c2pa"] == {"signed": False, "skipped": "reel record not verified"}
     assert p["reel"]["contact_sheet"] is not None and p["reel"]["clips"]
+
+
+def test_adobe_tagged_clip_unsigned_without_copy(root):  # regression: adobe_touched=False trusted over clip tags
+    passport_keys.create()
+    for d in ("sources", "out"):
+        (root / d).mkdir(parents=True, exist_ok=True)
+    clip = make_clip(root / "sources" / "a.mp4", title="Adobe Premiere Pro 2026")
+    reel = make_clip(root / "out" / "reel.mp4")
+    ref = {"kind": "file", "path": "out/reel.mp4", "sha256": _sha(reel),
+           "reel": json.loads(write_reel_record(root, reel, [clip]).read_text())}
+    _, p = _reel_passport(root, ref)
+    assert {x.name for x in _bundle(root).iterdir()} == {"passport.json", "verdicts.json", "seal.json"}
+    assert p["c2pa"] == {"signed": False, "skipped": "adobe_touched"} and p["asset"]["copy"] is None
+    assert p["reel"]["contact_sheet"] is None
