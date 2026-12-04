@@ -13,12 +13,14 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from PIL import Image
+from video_fixtures import make_clip
 
-from studio import c2pa_sign
+from studio import c2pa_sign, video_frames
 from studio.constants import (
     APPROVAL_LABEL,
     GENERATIVE_SOURCE,
     SOURCE_CAPTURE,
+    SOURCE_COMPOSITE_CAPTURE,
     STEP_LABEL,
 )
 
@@ -147,3 +149,64 @@ def test_unsupported_format_refused(tmp_path: Path, keys: Keys) -> None:
     asset, original = _images(tmp_path)
     with pytest.raises(c2pa_sign.SignRefused, match="gif"):
         c2pa_sign.sign(asset, original, STEPS, RECORD, keys, tmp_path / "signed.gif")
+
+
+
+def _reel(tmp: Path, keys: Keys, names: tuple[str, ...] = ("a.mp4", "b.mp4"), cards: int = 0) -> tuple[dict, Path]:
+    clips = [make_clip(tmp / n, color=c) for n, c in zip(names, ("red", "blue"), strict=False)]
+    pngs = []
+    for i in range(cards):
+        pngs.append(tmp / f"card{i}.png")
+        Image.new("RGB", (108, 192), (20, 20, 20)).save(pngs[-1])
+    rec = {"version": 1, "reel_sha256": "e" * 64, "fps": 30, "size": [1080, 1920], "duration_s": 24.0,
+           "clips": [{"path": f"sources/{p.name}", "sha256": "f" * 64} for p in clips],
+           "shots": [{"clip": i % len(clips), "in_s": 0.0, "out_s": 1.0} for i in range(3)],
+           "captions": [{"start_s": 0, "end_s": 1, "text": INJECTION}],
+           "cards": [{"path": f"runs/{p.name}", "sha256": "f" * 64, "kind": "title", "start_s": 0, "end_s": 2}
+                     for p in pngs], "audio": None}
+    dest = tmp / "signed.mp4"
+    back = c2pa_sign.sign_reel(make_clip(tmp / "reel.mp4"), clips, pngs, rec, RECORD, keys, dest)
+    return back, dest
+
+
+def test_sign_reel_round_trip_valid_with_clip_ingredients(tmp_path: Path, keys: Keys) -> None:
+    back, dest = _reel(tmp_path, keys)
+    assert (back["state"], back["failure"]) == ("Valid", ["signingCredential.untrusted"])
+    actions = _assertion(back["manifest"], "c2pa.actions")["actions"]
+    assert [a["action"] for a in actions] == ["c2pa.created", "c2pa.placed", "c2pa.placed", "c2pa.edited"]
+    assert actions[0]["digitalSourceType"] == SOURCE_COMPOSITE_CAPTURE
+    assert actions[3]["parameters"]["description"] == "24 s from 3 shots of 2 clips, 1 captions, 0 cards, 1080x1920, 30 fps"
+    ings = back["manifest"]["ingredients"]
+    assert [(i["title"], i["relationship"], i["format"]) for i in ings] == \
+        [("clip-0.mp4", "componentOf", "video/mp4"), ("clip-1.mp4", "componentOf", "video/mp4")]
+    assert _assertion(back["manifest"], APPROVAL_LABEL)["seal_sha"] == RECORD["sha"]
+    assert "thumbnail" not in json.dumps(back["manifest"])
+    assert video_frames.probe(dest).duration_s > 0  # the signed MP4 still plays
+
+
+def test_reel_manifest_holds_no_clip_filenames(tmp_path: Path, keys: Keys) -> None:
+    back, dest = _reel(tmp_path, keys, names=(f"{INJECTION}.mp4",))
+    assert INJECTION not in json.dumps(back["manifest"])
+    assert INJECTION.encode() not in dest.read_bytes()
+
+
+def test_mov_reel_refused(tmp_path: Path, keys: Keys) -> None:
+    rec = {"fps": 30, "size": [1080, 1920], "duration_s": 1, "clips": [], "shots": [], "captions": [], "cards": []}
+    with pytest.raises(c2pa_sign.SignRefused, match="mov"):
+        c2pa_sign.sign_reel(tmp_path / "reel.mov", [], [], rec, RECORD, keys, tmp_path / "signed.mov")
+
+
+def test_reel_card_signed_as_png_ingredient(tmp_path: Path, keys: Keys) -> None:
+    back, _ = _reel(tmp_path, keys, cards=1)
+    assert back["state"] == "Valid"
+    actions = _assertion(back["manifest"], "c2pa.actions")["actions"]
+    assert [a["action"] for a in actions].count("c2pa.placed") == 3
+    card = back["manifest"]["ingredients"][-1]
+    assert (card["title"], card["relationship"], card["format"]) == ("card-0.png", "componentOf", "image/png")
+
+
+def test_mov_clip_signed_as_quicktime_ingredient(tmp_path: Path, keys: Keys) -> None:
+    back, dest = _reel(tmp_path, keys, names=("a.mov",))
+    assert back["state"] == "Valid" and dest.suffix == ".mp4"
+    ing = back["manifest"]["ingredients"][0]
+    assert (ing["title"], ing["format"]) == ("clip-0.mov", "video/quicktime")

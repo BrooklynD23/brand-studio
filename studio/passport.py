@@ -35,7 +35,9 @@ from studio.constants import (
     ROOT_ENV,
     SESSION_RE,
     SOURCE_CAPTURE,
+    SOURCE_COMPOSITE_CAPTURE,
     TASK_ID_RE,
+    VID_EXT,
 )
 
 log = logging.getLogger(__name__)
@@ -178,6 +180,20 @@ def _sign(asset: Path, original: Path, steps: list[dict], rec: dict, dest: Path)
             "cert_fingerprint": keys.fingerprint}
 
 
+def _signing(root: Path, rec: dict, asset: Path | None, ingredient: Path | None, steps: list[dict],
+             tmp: Path) -> tuple[dict, dict]:
+    """The c2pa block, plus extra passport.json fields (a reel's "reel" block)."""
+    if asset is not None and asset.suffix.lower() in VID_EXT:
+        from studio import passport_reel  # imports this module: loaded late
+
+        c2pa, reel = passport_reel.bundle(root, rec, asset, tmp)
+        return c2pa, {"reel": reel}
+    skip = _skip_reason(rec, asset, ingredient)
+    if skip:
+        return {"signed": False, "skipped": skip}, {}
+    return _sign(asset, ingredient, steps, rec, tmp / f"signed{asset.suffix.lower()}"), {}
+
+
 def _write(tmp: Path, root: Path, rec: dict) -> None:
     """Fill tmp with the bundle files for one verified chain record."""
     asset, session = _asset(root, rec, tmp), _session(root, rec)
@@ -191,10 +207,9 @@ def _write(tmp: Path, root: Path, rec: dict) -> None:
             raise PassportRefused(f"replica {session.name} steps.json changed while copying")
         steps = json.loads((tmp / "steps.json").read_text(encoding="utf-8"))
     ingredient = tmp / "replica" / original.name if original else None
-    skip = _skip_reason(rec, asset, ingredient)
-    c2pa = {"signed": False, "skipped": skip} if skip else _sign(
-        asset, ingredient, steps, rec, tmp / f"signed{asset.suffix.lower()}")
+    c2pa, extra = _signing(root, rec, asset, ingredient, steps, tmp)
     source_type, disclosure = _disclosure(steps, rec)
+    source_type = SOURCE_COMPOSITE_CAPTURE if extra.get("reel") else source_type
     doc = {"version": VERSION, "task_id": rec["task_id"], "pkg": rec["pkg"],
            "seal": {"seq": rec["seq"], "sha": rec["sha"]}, "asset": {**rec["asset"], "copy": copy},
            "original": None if original is None else {"path": original.relative_to(root.resolve()).as_posix(),
@@ -202,7 +217,7 @@ def _write(tmp: Path, root: Path, rec: dict) -> None:
            "steps": {"file": "steps.json", "sha256": rec["replica"]["steps_sha256"], "count": len(steps)}
            if session else None,
            "digital_source_type": source_type, "ai_disclosure": disclosure, "profile_hash": rec.get("profile_hash"),
-           "c2pa": c2pa, "built": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+           "c2pa": c2pa, **extra, "built": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
     for name, data in (("seal.json", rec), ("verdicts.json", {"stage1": rec.get("stage1"), "stage2": rec.get("stage2")}),
                        ("passport.json", doc)):
         (tmp / name).write_text(json.dumps(data, indent=1), encoding="utf-8")

@@ -9,6 +9,8 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from video_fixtures import REEL, make_clip, sha256, write_reel_record
+
 import critic
 import judge
 from bridge.critique import critique_task
@@ -115,12 +117,12 @@ def test_one_task_cannot_land_in_two_queues(tmp_path):
 
 
 def test_stage1_ok_type_judge_rejects_goes_to_human(tmp_path, marker, monkeypatch):
-    clip = tmp_path / "clip.mp4"
+    clip = tmp_path / "clip.gif"
     clip.write_bytes(b"")
     monkeypatch.setattr(critic, "run_stage1", lambda *a, **k: {"stage": 1, "pass": True, "reasons": []})
     p = critique_task(tmp_path, task(), PROFILE, image=clip)
     assert p == tmp_path / "tasks/human/T-001.json"
-    assert read(p)["reasons"] == ["image type .mp4 not accepted by stage 2"]
+    assert read(p)["reasons"] == ["image type .gif not accepted by stage 2"]
     assert not marker.exists()
 
 
@@ -182,3 +184,97 @@ def test_routed_task_records_asset_ref(tmp_path, marker, monkeypatch):
     assert read(p)["critic"]["asset"] == {"kind": "file", "path": "art/psd_render.png",
                                           "sha256": hashlib.sha256(img.read_bytes()).hexdigest(),
                                           "text_sha256": hashlib.sha256(GOOD_COPY.encode()).hexdigest()}
+
+
+REEL_PROFILE = {**PROFILE, "video": {"duration_s": [0, 90]}}  # 1 s test reels; the 15-90 s default is critic's test
+GREY = "#6e6e73"  # on palette, mid brightness
+
+
+def reel_task(**kw) -> dict:
+    return task(inputs={"headline": GOOD_COPY, "format": "reel"}, **kw)
+
+
+@pytest.fixture(autouse=True)
+def _home(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))  # the reel hmac key lives under HOME
+
+
+def make_reel(root: Path, encoder: str | None = None, captions: tuple[str, ...] = (), title: str | None = None,
+              signed: bool = True) -> Path:
+    for d in ("sources", "runs/demo"):
+        (root / d).mkdir(parents=True, exist_ok=True)
+    clip = make_clip(root / "sources" / "a.mp4", encoder=encoder)
+    reel = make_clip(root / "runs" / "demo" / "reel.mp4", size=REEL, color=GREY, title=title)
+    caps = [{"start_s": 0.0, "end_s": 1.0, "text": t} for t in captions]
+    write_reel_record(root, reel, [clip], captions=caps, signed=signed)
+    return reel
+
+
+def test_reel_reaches_stage2_not_human(tmp_path, marker, monkeypatch):  # regression: dry-run routed mp4 to human
+    claude_says(monkeypatch, {"pass": True, "reasons": ["on brand"]})
+    p = critique_task(tmp_path, reel_task(), REEL_PROFILE, image=make_reel(tmp_path), text=GOOD_COPY)
+    assert p == tmp_path / "tasks/passed/T-001.json"
+    assert read(p)["critic"]["media"]["kind"] == "contact_sheet"
+    assert marker.exists()
+
+
+def test_reel_asset_sha_is_mp4_and_carries_clip_record(tmp_path, marker, monkeypatch):
+    claude_says(monkeypatch, {"pass": True, "reasons": ["on brand"]})
+    reel = make_reel(tmp_path)
+    p = critique_task(tmp_path, reel_task(), REEL_PROFILE, image=reel)
+    a = read(p)["critic"]["asset"]
+    assert (a["path"], a["sha256"]) == ("runs/demo/reel.mp4", sha256(reel))
+    assert a["reel"] == read(tmp_path / "runs" / "reels" / f"{sha256(reel)}.json")
+
+
+def test_adobe_touched_reel_never_calls_judge(tmp_path, marker, monkeypatch):
+    claude_says(monkeypatch, {"pass": True, "reasons": []})
+    p = critique_task(tmp_path, reel_task(adobe_touched=True), REEL_PROFILE, image=make_reel(tmp_path))
+    assert p == tmp_path / "tasks/human/T-001.json"
+    assert not marker.exists()
+
+
+def test_clip_with_adobe_encoder_tag_routes_human(tmp_path, marker, monkeypatch):
+    claude_says(monkeypatch, {"pass": True, "reasons": []})
+    reel = make_reel(tmp_path, encoder="Adobe Premiere Pro 2026")
+    p = critique_task(tmp_path, reel_task(), REEL_PROFILE, image=reel)
+    assert p == tmp_path / "tasks/human/T-001.json"
+    assert read(p)["reasons"][0] == "source clip carries an Adobe encoder tag"
+    assert not marker.exists()
+
+
+def test_banned_fact_in_burned_caption_fails_stage1(tmp_path, marker, monkeypatch):
+    claude_says(monkeypatch, {"pass": True, "reasons": []})
+    p = critique_task(tmp_path, reel_task(), REEL_PROFILE, image=make_reel(tmp_path, captions=(BAD_FACT,)))
+    assert p == tmp_path / "tasks/inbox/T-001-r2.json"
+    assert any("6 layers" in r for r in read(p)["reasons"])
+    assert not marker.exists()
+
+
+def test_unreadable_reel_routes_human_with_cause(tmp_path, marker, monkeypatch):  # slice A hook 3: no crash
+    claude_says(monkeypatch, {"pass": True, "reasons": []})
+    bad = tmp_path / "runs" / "bad.mp4"
+    bad.parent.mkdir(parents=True)
+    bad.write_bytes(b"not a video")
+    p = critique_task(tmp_path, reel_task(), REEL_PROFILE, image=bad)
+    assert p == tmp_path / "tasks/human/T-001.json"
+    assert read(p)["reasons"] == ["video refused: ffprobe could not read the video"]
+    assert not marker.exists()
+
+
+def test_reel_with_own_adobe_tag_goes_human_not_rework(tmp_path, marker, monkeypatch):  # regression: went to r2
+    claude_says(monkeypatch, {"pass": True, "reasons": []})
+    reel = make_reel(tmp_path, title="Adobe Premiere Pro 2026")
+    p = critique_task(tmp_path, reel_task(), REEL_PROFILE, image=reel)
+    assert p == tmp_path / "tasks/human/T-001.json"
+    assert read(p)["reasons"][0] == "source clip carries an Adobe encoder tag"
+    assert not list((tmp_path / "tasks").glob("inbox/*.json"))
+    assert not marker.exists()
+
+
+def test_unsigned_reel_record_routes_human(tmp_path, marker, monkeypatch):
+    claude_says(monkeypatch, {"pass": True, "reasons": []})
+    p = critique_task(tmp_path, reel_task(), REEL_PROFILE, image=make_reel(tmp_path, signed=False))
+    assert p == tmp_path / "tasks/human/T-001.json"
+    assert read(p)["reasons"][0].startswith("video refused: reel record")
+    assert not marker.exists()

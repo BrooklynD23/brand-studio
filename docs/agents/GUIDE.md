@@ -94,7 +94,7 @@ copy or an image before you hand it on.
 | Op calls | 200 per run |
 | RPC message size | 1 MB |
 | Network in scripts | none (bwrap `--unshare-all`); the host runs every op |
-| Render outputs (`render.post`, `render.reel` `out`) | under `runs/` |
+| Render outputs (`render.post`, `render.reel` `out`) | under `runs/`; `render.reel` also writes its record to `runs/reels/<reel_sha256>.json` |
 | Imports in scripts | stdlib only; project code is reachable only through `api` |
 | Claude Code Code Mode script | 10 minutes, unless run in the background (up to two hours) |
 

@@ -21,8 +21,11 @@ from studio.constants import (
     C2PA_ALG,
     C2PA_CLAIM_GENERATOR,
     C2PA_SETTINGS,
+    CARD_INGREDIENT,
     GENERATIVE_SOURCE,
+    REEL_INGREDIENT,
     SOURCE_CAPTURE,
+    SOURCE_COMPOSITE_CAPTURE,
     STEP_LABEL,
 )
 
@@ -31,7 +34,8 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-MIME = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
+MIME = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".mp4": "video/mp4"}
+INGREDIENT_MIME = {**MIME, ".mov": "video/quicktime"}  # c2pa 0.39 probe: .mov clip ingredient reads Valid; output stays .mp4
 SOFTWARE_AGENT = {"name": "brand-studio replica"}
 INGREDIENT_ID = "original"
 GEN_AGENT_MAX = 80
@@ -130,7 +134,12 @@ def sign(asset: Path, original: Path, steps: list[dict], record: dict, keys: Sig
     mime = mime_for(asset)
     if mime_for(dest) != mime:
         raise SignRefused(f"dest {dest.name!r} must keep the asset format {mime}")
-    data = _sign_bytes(asset, original, manifest_for(steps, record, asset.name, mime), keys)
+    _write_atomic(_sign_bytes(asset, original, manifest_for(steps, record, asset.name, mime), keys), dest)
+    log.info("c2pa: signed %s (%d steps, seal %s)", dest.name, len(steps), record.get("seq"))
+    return read_back(dest)
+
+
+def _write_atomic(data: bytes, dest: Path) -> None:
     fd, tmp = tempfile.mkstemp(dir=dest.parent, prefix=f".{dest.name}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "wb") as f:
@@ -139,5 +148,61 @@ def sign(asset: Path, original: Path, steps: list[dict], record: dict, keys: Sig
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
-    log.info("c2pa: signed %s (%d steps, seal %s)", dest.name, len(steps), record.get("seq"))
+
+
+def _reel_numbers(reel: dict) -> dict:
+    """Only numbers from the reel record (host-written, pane-forgeable) reach the manifest; text never does."""
+    try:
+        w, h = (int(x) for x in reel["size"])
+        return {"duration_s": float(reel["duration_s"]), "fps": float(reel["fps"]), "width": w, "height": h,
+                "shots": len(reel["shots"]), "clips": len(reel["clips"]),
+                "captions": len(reel.get("captions") or []), "cards": len(reel.get("cards") or [])}
+    except (KeyError, TypeError, ValueError) as e:
+        raise SignRefused(f"reel record malformed ({type(e).__name__})") from None
+
+
+def manifest_for_reel(reel: dict, record: dict, title: str) -> dict:
+    """Shape A (video-support-plan fact 3): created compositeCapture, one placed per clip and card, then edited."""
+    n = _reel_numbers(reel)
+    desc = (f"{n['duration_s']:g} s from {n['shots']} shots of {n['clips']} clips, {n['captions']} captions, "
+            f"{n['cards']} cards, {n['width']}x{n['height']}, {n['fps']:g} fps")
+    labels = [REEL_INGREDIENT.format(i=i) for i in range(n["clips"])] + \
+             [CARD_INGREDIENT.format(i=i) for i in range(n["cards"])]
+    actions = [{"action": "c2pa.created", "digitalSourceType": SOURCE_COMPOSITE_CAPTURE, "softwareAgent": SOFTWARE_AGENT},
+               *({"action": "c2pa.placed", "softwareAgent": SOFTWARE_AGENT, "parameters": {"ingredientIds": [lab]}}
+                 for lab in labels),
+               {"action": "c2pa.edited", "softwareAgent": SOFTWARE_AGENT,
+                "parameters": {"description": desc, STEP_LABEL: n}}]
+    return {"claim_generator_info": [C2PA_CLAIM_GENERATOR], "title": title, "format": MIME[".mp4"],
+            "assertions": [{"label": "c2pa.actions.v2", "data": {"actions": actions}},
+                           {"label": APPROVAL_LABEL, "data": _approval(record)}]}
+
+
+def _sign_reel_bytes(asset: Path, ingredients: list[tuple[str, str, Path]], manifest: dict, keys: SigningKeys) -> bytes:
+    info = c2pa.C2paSignerInfo(C2PA_ALG, keys.chain_pem, keys.key_pem, None)
+    out = io.BytesIO()
+    with (c2pa.Context.from_dict(C2PA_SETTINGS) as ctx, c2pa.Builder(manifest, context=ctx) as builder,
+          c2pa.Signer.from_info(info) as signer):
+        for label, title, path in ingredients:
+            mime = INGREDIENT_MIME.get(path.suffix.lower()) or mime_for(path)
+            with path.open("rb") as f:
+                builder.add_ingredient({"title": title, "relationship": "componentOf", "label": label,
+                                        "format": mime}, mime, f)
+        with asset.open("rb") as src:
+            builder.sign(signer, manifest["format"], src, out)
+    return out.getvalue()
+
+
+def sign_reel(asset: Path, clips: list[Path], cards: list[Path], reel: dict, record: dict, keys: SigningKeys,
+              dest: Path) -> dict:
+    """Write dest = reel + one signed manifest with clips and cards as componentOf ingredients; return read_back."""
+    if mime_for(asset) != MIME[".mp4"] or mime_for(dest) != MIME[".mp4"]:
+        raise SignRefused("a reel and its signed copy must be .mp4")
+    manifest = manifest_for_reel(reel, record, asset.name)
+    if (len(clips), len(cards)) != (len(reel["clips"]), len(reel.get("cards") or [])):
+        raise SignRefused("clip and card files do not match the reel record")
+    ingredients = [(REEL_INGREDIENT.format(i=i), f"clip-{i}{p.suffix.lower()}", p) for i, p in enumerate(clips)]
+    ingredients += [(CARD_INGREDIENT.format(i=i), f"card-{i}.png", p) for i, p in enumerate(cards)]
+    _write_atomic(_sign_reel_bytes(asset, ingredients, manifest, keys), dest)  # titles: never source filenames
+    log.info("c2pa: signed reel %s (%d clips, %d cards, seal %s)", dest.name, len(clips), len(cards), record.get("seq"))
     return read_back(dest)

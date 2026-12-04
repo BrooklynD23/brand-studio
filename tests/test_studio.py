@@ -178,7 +178,7 @@ def test_render_out_must_stay_inside_runs(tmp_path):
 def main(api):
     errs = []
     for call in (lambda: api.render.post(photo="p.png", headline="h", out="critic.py", profile="x.json"),
-                 lambda: api.render.reel(clips=["a.mp4"], out="critic.py")):
+                 lambda: api.render.reel(shots=[{"clip": "a.mp4", "in_s": 0, "out_s": 1}], out="critic.py")):
         try:
             call()
         except StudioError as e:

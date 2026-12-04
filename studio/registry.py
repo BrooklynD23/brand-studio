@@ -15,7 +15,15 @@ import render
 from bridge.tasks import claim_task, finish_task, validate_task, write_task
 from replica.__main__ import main as replica_main
 from replica.steps import OP_RANGES, OP_UNITS
-from studio.constants import REPLICA_REL, RUNS_REL
+from studio.constants import (
+    CAPTION_MAX_CHARS,
+    CARD_KINDS,
+    REEL_MAX_CAPTIONS,
+    REEL_MAX_CARDS,
+    REEL_MAX_SHOTS,
+    REPLICA_REL,
+    RUNS_REL,
+)
 
 
 @dataclass(frozen=True)
@@ -179,11 +187,23 @@ REGISTRY: tuple[Op, ...] = (
        _obj({"photo": PATH, "headline": STR, "out": PATH, "profile": PATH}), PATH_OUT, False,
        lambda r, a: {"path": _rel(r, render.render_post(_p(r, a["photo"]), a["headline"], _out(r, a["out"]),
                                                         json.loads(_p(r, a["profile"]).read_text())))}),
-    Op("render.reel", "Render a 9:16 Reel from video clips with ffmpeg.",
-       _obj({"clips": {"type": "array", "items": PATH, "minItems": 1}, "out": PATH},
-            {"seconds_each": {"type": "number", "exclusiveMinimum": 0}}), PATH_OUT, False,
-       lambda r, a: {"path": _rel(r, render.render_reel([_p(r, c) for c in a["clips"]], _out(r, a["out"]),
-                                                        a.get("seconds_each", 3.0)))}),
+    Op("render.reel", "Render a 9:16 Reel from a shot list (clip, in_s, out_s) with ffmpeg; optional Pillow "
+       "captions, 1080x1920 card PNGs and an owned audio track (silent by default). Writes runs/reels/<sha>.json.",
+       _obj({"shots": {"type": "array", "minItems": 1, "maxItems": REEL_MAX_SHOTS, "items": _obj(
+                {"clip": PATH, "in_s": {"type": "number", "minimum": 0}, "out_s": {"type": "number", "exclusiveMinimum": 0}})},
+             "out": PATH},
+            {"captions": {"type": "array", "maxItems": REEL_MAX_CAPTIONS, "items": _obj(
+                {"start_s": {"type": "number", "minimum": 0}, "end_s": {"type": "number", "exclusiveMinimum": 0},
+                 "text": {"type": "string", "minLength": 1, "maxLength": CAPTION_MAX_CHARS}})},
+             "cards": {"type": "array", "maxItems": REEL_MAX_CARDS, "items": _obj(
+                {"png": PATH, "start_s": {"type": "number", "minimum": 0},
+                 "end_s": {"type": "number", "exclusiveMinimum": 0}, "kind": {"enum": list(CARD_KINDS)}})},
+             "audio": PATH}), PATH_OUT, False,
+       lambda r, a: {"path": _rel(r, render.render_reel(
+           r, [render.Shot(_p(r, s["clip"]), s["in_s"], s["out_s"]) for s in a["shots"]], _out(r, a["out"]),
+           tuple(render.Caption(c["start_s"], c["end_s"], c["text"]) for c in a.get("captions", ())),
+           tuple(render.Card(_p(r, c["png"]), c["start_s"], c["end_s"], c["kind"]) for c in a.get("cards", ())),
+           _opt(r, a.get("audio"))))}),
     Op("formats.list", "List output formats as name -> [width, height].", _obj({}),
        {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "integer"}}}, False,
        lambda r, a: {k: list(v) for k, v in formats.FORMATS.items()}),

@@ -13,6 +13,8 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from video_fixtures import make_clip, write_reel_record
+
 from studio import passport, passport_keys, seal
 from studio.constants import (
     CHAIN_FILE,
@@ -21,6 +23,7 @@ from studio.constants import (
     REPLICA_REL,
     SEALS_REL,
     SOURCE_CAPTURE,
+    SOURCE_COMPOSITE_CAPTURE,
 )
 
 PROFILE_HASH = "sha256:" + "a" * 64
@@ -52,12 +55,13 @@ def _session(root: Path) -> Path:
     return s
 
 
-def _task(root: Path, tid: str = "T-001", adobe: bool = False) -> dict:
-    """A routed task as critique.run leaves it, plus a replica session, written straight into the tmp root."""
-    _session(root)
-    asset = root / "out" / "spring" / f"{tid}.png"
-    _image(asset, (90, 160, 220))
-    ref = {"kind": "file", "path": asset.relative_to(root).as_posix(), "sha256": _sha(asset)}
+def _task(root: Path, tid: str = "T-001", adobe: bool = False, ref: dict | None = None) -> dict:
+    """A routed task as critique.run leaves it, plus a replica session (image tasks), written into the tmp root."""
+    if ref is None:
+        _session(root)
+        asset = root / "out" / "spring" / f"{tid}.png"
+        _image(asset, (90, 160, 220))
+        ref = {"kind": "file", "path": asset.relative_to(root).as_posix(), "sha256": _sha(asset)}
     s1 = {"stage": 1, "pass": True, "reasons": [], "findings": [], "profile_hash": PROFILE_HASH}
     sample = {"pass": True, "reasons": ["on palette"], "judge": "claude", "model": "claude-opus-5-5",
               "same_vendor": True, "fallback_used": False, "cost_usd": 0.14}
@@ -65,7 +69,8 @@ def _task(root: Path, tid: str = "T-001", adobe: bool = False) -> dict:
           "samples": [sample, sample], "judge": "claude", "model": "claude-opus-5-5", "same_vendor": True,
           "stage1": s1}
     folder = "human" if adobe else "passed"
-    task = {"id": tid, "role": "asset-editor", "pkg": "spring", "round": 1, "inputs": {"session": SESSION},
+    inputs = {} if "reel" in ref or ref["path"].endswith(".mp4") else {"session": SESSION}
+    task = {"id": tid, "role": "asset-editor", "pkg": "spring", "round": 1, "inputs": inputs,
             "output_dir": "out/spring", "adobe_touched": adobe, "status": folder,
             "critic": {**(s1 if adobe else s2), "asset": ref}}
     path = root / "tasks" / folder / f"{tid}.json"
@@ -309,3 +314,62 @@ def test_cli_root_flag_builds_bundle(root, tmp_path):
                        env=env, capture_output=True, text=True, check=False)
     assert p.returncode == 0, p.stderr
     assert json.loads((_bundle(root) / "passport.json").read_text())["c2pa"]["signed"] is True
+
+
+
+def _reel_ref(root: Path, record: bool = True, signed: bool = True) -> dict:
+    """A reel asset ref as critique leaves it: the MP4's sha256 plus the host-written reel record."""
+    for d in ("sources", "out"):
+        (root / d).mkdir(parents=True, exist_ok=True)
+    clip, reel = make_clip(root / "sources" / "a.mp4", color="red"), make_clip(root / "out" / "reel.mp4")
+    ref = {"kind": "file", "path": "out/reel.mp4", "sha256": _sha(reel)}
+    return {**ref, "reel": json.loads(write_reel_record(root, reel, [clip], signed=signed).read_text())} if record else ref
+
+
+def _reel_passport(root: Path, ref: dict, adobe: bool = False) -> tuple[dict, dict]:
+    _task(root, adobe=adobe, ref=ref)
+    rec = seal.seal(root, "T-001", "approved")
+    assert "passport_error" not in rec, rec.get("passport_error")
+    return rec, json.loads((_bundle(root) / "passport.json").read_text())
+
+
+def test_reel_bundle_has_reel_sheet_and_clip_hashes(root):
+    passport_keys.create()
+    ref = _reel_ref(root)
+    _, p = _reel_passport(root, ref)
+    b = _bundle(root)
+    assert {x.name for x in b.iterdir()} == {"passport.json", "asset.mp4", "signed.mp4", "contact_sheet.png",
+                                             "verdicts.json", "seal.json"}
+    r = p["reel"]
+    assert (r["clips"], r["shots"], r["audio"], r["captions"], r["fps"]) == \
+        (ref["reel"]["clips"], ref["reel"]["shots"], None, 0, 30)
+    assert r["contact_sheet"]["sha256"] == _sha(b / "contact_sheet.png") and len(r["contact_sheet"]["timestamps_s"]) == 6
+    assert (p["c2pa"]["signed"], p["c2pa"]["state"], p["c2pa"]["file"]) == (True, "Valid", "signed.mp4")
+    assert p["digital_source_type"] == SOURCE_COMPOSITE_CAPTURE and p["steps"] is None
+
+
+def test_reel_bundle_refuses_changed_clip(root):
+    passport_keys.create()
+    _task(root, ref=_reel_ref(root))
+    make_clip(root / "sources" / "a.mp4", color="black")  # same path, new bytes after critique
+    rec = seal.seal(root, "T-001", "approved")
+    assert "reel clip changed since the seal" in rec["passport_error"] and _no_bundle(root)
+
+
+def test_adobe_touched_reel_unsigned_without_sheet(root):
+    _, p = _reel_passport(root, _reel_ref(root), adobe=True)
+    assert {x.name for x in _bundle(root).iterdir()} == {"passport.json", "verdicts.json", "seal.json"}
+    assert p["c2pa"] == {"signed": False, "skipped": "adobe_touched"} and p["reel"]["contact_sheet"] is None
+
+
+def test_reel_without_clip_record_skips_signing(root):
+    passport_keys.create()
+    _, p = _reel_passport(root, _reel_ref(root, record=False))
+    assert p["c2pa"] == {"signed": False, "skipped": "no clip record"} and p["reel"] is None
+
+
+def test_forged_reel_record_skips_signing(root):
+    passport_keys.create()
+    _, p = _reel_passport(root, _reel_ref(root, signed=False))
+    assert p["c2pa"] == {"signed": False, "skipped": "reel record not verified"}
+    assert p["reel"]["contact_sheet"] is not None and p["reel"]["clips"]

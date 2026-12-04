@@ -160,3 +160,88 @@ def test_profile_cannot_preset_ref_hashes(tmp_path):
 def test_banned_fact_survives_zero_width_and_fullwidth():
     for text in ("We build 6 la\u200byers", "We build \uff16 layers"):
         assert not critic.run_stage1(PROFILE, "post", text=text)["pass"], text
+
+
+# Package 7 slice A: video stage 1 (real ffmpeg, tiny lavfi clips).
+from video_fixtures import REEL, make_clip
+
+GREY = "#6e6e73"  # on palette, mid brightness
+VIDEO_OK = {"duration_s": [1, 5], "fps": [24, 60], "audio": "any"}
+
+
+@pytest.fixture(scope="module")
+def grey_reel(tmp_path_factory):
+    return make_clip(tmp_path_factory.mktemp("v") / "g.mp4", size=REEL, seconds=2, color=GREY)
+
+
+def _rules(r):
+    return {f["rule"] for f in r["findings"]}
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg missing")
+def test_clean_reel_passes(grey_reel):
+    r = critic.run_stage1({**PROFILE, "video": VIDEO_OK}, "reel", path=grey_reel)
+    assert r["pass"], r["reasons"]
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg missing")
+def test_reel_duration_out_of_bounds_fails(grey_reel):
+    r = critic.run_stage1(PROFILE, "reel", path=grey_reel)  # profile silent: reel default 15-90 s
+    assert not r["pass"] and _rules(r) == {"duration"} and "15-90" in r["reasons"][0]
+    r = critic.run_stage1({**PROFILE, "video": {**VIDEO_OK, "duration_s": [3, 10]}}, "reel", path=grey_reel)
+    assert not r["pass"] and _rules(r) == {"duration"}
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg missing")
+def test_reel_fps_out_of_bounds_fails(grey_reel):
+    r = critic.run_stage1({**PROFILE, "video": {**VIDEO_OK, "fps": [50, 60]}}, "reel", path=grey_reel)
+    assert not r["pass"] and _rules(r) == {"fps"} and "30" in r["reasons"][0]
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg missing")
+def test_reel_audio_required_without_stream_fails(grey_reel, tmp_path):
+    r = critic.run_stage1({**PROFILE, "video": {**VIDEO_OK, "audio": "required"}}, "reel", path=grey_reel)
+    assert not r["pass"] and _rules(r) == {"audio"}
+    loud = make_clip(tmp_path / "a.mp4", size=REEL, seconds=2, color=GREY, audio=True)
+    r = critic.run_stage1({**PROFILE, "video": {**VIDEO_OK, "audio": "forbidden"}}, "reel", path=loud)
+    assert not r["pass"] and _rules(r) == {"audio"}
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg missing")
+def test_off_palette_reel_fails_on_sampled_frames(tmp_path):
+    green = make_clip(tmp_path / "g.mp4", size=REEL, seconds=2, color="0x00ff00")
+    r = critic.run_stage1({**PROFILE, "video": VIDEO_OK}, "reel", path=green)
+    assert not r["pass"] and "palette" in _rules(r)
+    assert list(tmp_path.iterdir()) == [green]  # the stage 1 sheet is a temp file, gone
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg missing")
+def test_video_rules_in_log_mode_attach_without_failing(grey_reel):
+    modes = {**PROFILE["modes"], "duration": "log", "fps": "log", "audio": "log"}
+    prof = {**PROFILE, "modes": modes, "video": {"duration_s": [10, 20], "fps": [50, 60], "audio": "required"}}
+    r = critic.run_stage1(prof, "reel", path=grey_reel)
+    assert r["pass"] and r["reasons"] == []
+    assert {(f["rule"], f["mode"]) for f in r["findings"]} == {("duration", "log"), ("fps", "log"), ("audio", "log")}
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg missing")
+def test_adobe_marker_is_block_only_and_fires_on_encoder_tag(tmp_path):
+    with pytest.raises(ValueError, match="block-only"):
+        critic.rule_modes({**PROFILE, "modes": {"adobe_marker": "log"}})
+    p = make_clip(tmp_path / "a.mp4", size=REEL, seconds=2, color=GREY, encoder="Adobe Premiere Pro 2025")
+    r = critic.run_stage1({**PROFILE, "video": VIDEO_OK}, "reel", path=p)
+    assert not r["pass"] and _rules(r) == {"adobe_marker"}
+    assert "Premiere" not in r["reasons"][0]  # tag text stays out of reasons
+
+
+@pytest.mark.parametrize("video", [
+    [], {"duration_s": [90, 15]}, {"duration_s": [1]}, {"fps": ["24", 60]}, {"fps": [True, 60]},
+    {"duration_s": [-1, 5]}, {"audio": "loud"}, {"bitrate": 1}])
+def test_bad_video_profile_refused(video):
+    with pytest.raises(ValueError, match="video"):
+        critic.rule_modes({**PROFILE, "video": video})
+
+
+def test_video_profile_absent_subkeys_skip_checks():
+    assert critic.video_rules({**PROFILE, "video": {"fps": [24, 60]}}, "post") == {"fps": [24, 60]}
+    assert critic.video_rules(PROFILE, "reel") == {"duration_s": [15, 90]}

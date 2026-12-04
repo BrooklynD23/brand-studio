@@ -6,7 +6,8 @@ Adobe-touched assets (scope conflict 5).
 import hashlib
 import json
 import logging
-import subprocess
+import numbers
+import tempfile
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,46 +15,45 @@ from pathlib import Path
 from PIL import Image, ImageStat
 
 import formats
+from studio import video_frames
+from studio.constants import REEL_DURATION_S, SHEET_NAME, VIDEO_AUDIO_MODES
+from studio.constants import VID_EXT as _VID_EXT
 
 IMG_EXT = {".png", ".jpg", ".jpeg", ".webp"}
-VID_EXT = {".mp4", ".mov"}
+VID_EXT = _VID_EXT  # frozenset re-export
 REQUIRED = ("palette", "palette_max_distance", "palette_min_share",
             "brightness_range", "saturation_range", "banned_facts")
-RULES: tuple[str, ...] = ("size", "palette", "tone", "banned_facts", "consent")
+RULES: tuple[str, ...] = ("size", "palette", "tone", "banned_facts", "consent", "duration", "fps", "audio",
+                          "adobe_marker")
 MODES: tuple[str, ...] = ("block", "log")
-BLOCK_ONLY: frozenset[str] = frozenset({"consent"})  # people; add injection/handle_allowlist/rights when those checks land
+BLOCK_ONLY: frozenset[str] = frozenset({"consent", "adobe_marker"})  # people, security; add injection/handle_allowlist/rights when those checks land
 REF_KEYS: tuple[str, ...] = ("voice_file", "rubric_file")  # optional profile keys, paths relative to the profile's dir
 REF_MAX_BYTES = 262_144
 REF_HASH_KEY = "_ref_sha256"
 
 log = logging.getLogger(__name__)
 # ponytail: DIGITAL "red as a mark only" rule skipped, needs layout data.
-# ponytail: video tone/palette checks skipped, size only.
 
 
 def check_size(path: Path, fmt: str) -> list[str]:
     if fmt not in formats.FORMATS:
         raise ValueError(f"unknown format {fmt!r}")
-    want = formats.FORMATS[fmt]
     if path.suffix.lower() in IMG_EXT:
         with Image.open(path) as im:
             got = im.size
     elif path.suffix.lower() in VID_EXT:
-        out = subprocess.run(
-            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-             "stream=width,height:stream_side_data=rotation:stream_tags=rotate", "-of", "json", str(Path(path).resolve())],
-            check=True, capture_output=True, text=True).stdout
-        streams = json.loads(out)["streams"]
-        if not streams:
-            return ["no video stream"]
-        s = streams[0]
-        got = (s["width"], s["height"])
-        rot = next((d["rotation"] for d in s.get("side_data_list", []) if "rotation" in d),
-                   s.get("tags", {}).get("rotate", 0))
-        if abs(int(float(rot))) % 180 == 90:
-            got = got[::-1]
+        try:
+            info = video_frames.probe(path)
+        except video_frames.NoVideoStream as e:
+            return [str(e)]
+        got = (info.width, info.height)
     else:
         raise ValueError(f"unsupported file type {path.suffix!r}")
+    return _size_reason(got, fmt)
+
+
+def _size_reason(got: tuple[int, int], fmt: str) -> list[str]:
+    want = formats.FORMATS[fmt]
     if got != want:
         return [f"size {got[0]}x{got[1]}, want {want[0]}x{want[1]} for {fmt}"]
     return []
@@ -114,6 +114,67 @@ def check_consent(asset: dict) -> list[str]:
     return []
 
 
+def _check_range(v: dict, key: str) -> None:
+    r = v[key]
+    ok = (isinstance(r, list) and len(r) == 2
+          and all(isinstance(x, numbers.Real) and not isinstance(x, bool) for x in r))
+    if not ok or not 0 <= r[0] <= r[1]:
+        raise ValueError(f"profile video.{key} must be [lo, hi] numbers with 0 <= lo <= hi")
+
+
+def _check_video_profile(v: object) -> None:
+    if not isinstance(v, dict):
+        raise ValueError("profile video must be an object")  # noqa: TRY004 - plan: ValueError at the boundary
+    extra = set(v) - {"duration_s", "fps", "audio"}
+    if extra:
+        raise ValueError(f"unknown profile video keys: {', '.join(sorted(extra))}")
+    for key in ("duration_s", "fps"):
+        if key in v:
+            _check_range(v, key)
+    if "audio" in v and v["audio"] not in VIDEO_AUDIO_MODES:
+        raise ValueError(f"profile video.audio must be one of {VIDEO_AUDIO_MODES}")
+
+
+def video_rules(profile: dict, fmt: str) -> dict:
+    """Profile video rules; absent sub-key skips its check. A reel with no duration_s gets REEL_DURATION_S (D4)."""
+    v = dict(profile.get("video", {}))
+    if fmt == "reel" and "duration_s" not in v:
+        v["duration_s"] = list(REEL_DURATION_S)
+    return v
+
+
+def check_video(info: video_frames.VideoInfo, rules: dict) -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
+    for rule, key, val, unit in (("duration", "duration_s", info.duration_s, " s"), ("fps", "fps", info.fps, "")):
+        if key in rules and not rules[key][0] <= val <= rules[key][1]:
+            out.append((rule, f"{rule} {val:.1f}{unit} outside {rules[key][0]}-{rules[key][1]}{unit}"))
+    audio = rules.get("audio", "any")
+    if audio == "required" and not info.has_audio:
+        out.append(("audio", "audio required, the video has no audio stream"))
+    elif audio == "forbidden" and info.has_audio:
+        out.append(("audio", "audio forbidden, the video has an audio stream"))
+    if video_frames.adobe_marker(info):
+        out.append(("adobe_marker", "a metadata tag names Adobe software: route to human review"))
+    return out
+
+
+def _video_findings(profile: dict, fmt: str, path: Path) -> list[tuple[str, str]]:
+    try:
+        info = video_frames.probe(path)
+    except video_frames.NoVideoStream as e:
+        return [("size", str(e))]
+    out = [("size", t) for t in _size_reason((info.width, info.height), fmt)]
+    out += check_video(info, video_rules(profile, fmt))
+    with tempfile.TemporaryDirectory() as d:  # stage 1 sheet: temp only, never kept or logged
+        sheet = Path(d) / SHEET_NAME
+        video_frames.contact_sheet(path, sheet)
+        with Image.open(sheet) as im:
+            im.load()
+            out += [("palette", t) for t in check_palette(im, profile)]
+            out += [("tone", t) for t in check_tone(im, profile)]
+    return out
+
+
 @dataclass(frozen=True)
 class Finding:
     rule: str
@@ -136,6 +197,8 @@ def rule_modes(profile: dict) -> dict[str, str]:
             raise ValueError(f"mode for {rule!r} must be one of {MODES}, got {mode!r}")
         if rule in BLOCK_ONLY and mode != "block":
             raise ValueError(f"rule {rule!r} is block-only")
+    if "video" in profile:
+        _check_video_profile(profile["video"])
     return {r: modes.get(r, "block") for r in RULES}
 
 
@@ -147,7 +210,11 @@ def profile_hash(profile: dict) -> str:
 def _raw_findings(profile: dict, fmt: str, path: Path | None, text: str | None,
                   asset: dict | None) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
-    if path is not None:
+    if path is not None and fmt not in formats.FORMATS:
+        raise ValueError(f"unknown format {fmt!r}")
+    if path is not None and path.suffix.lower() in VID_EXT:
+        out += _video_findings(profile, fmt, path)
+    elif path is not None:
         out += [("size", t) for t in check_size(path, fmt)]
         if path.suffix.lower() in IMG_EXT:
             with Image.open(path) as im:
