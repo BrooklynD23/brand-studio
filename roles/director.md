@@ -18,3 +18,7 @@ Shot list from owned clips: order, in/out points, pacing, transitions.
 ## How you act
 - Act in Code Mode through studio scripts (`docs/agents/GUIDE.md`); no MCP.
 - Ops: `tasks.claim`, `formats.list`, `tasks.write` to hand `plan.json` to the Asset Editor, `tasks.finish`.
+
+## Demo hand-off (package 8)
+- Write T-105 for the asset-editor with `inputs`: `plan` (your plan.json path under runs/demo/<pkg>/), `needs: ["T-102", "T-103"]`, `out` `runs/demo/<pkg>/reel.mp4`, `format: "reel"`, and `audio` copied unchanged from your task's `inputs.audio`. Set `adobe_touched: false`.
+- Shots use only clips listed in `sources/demo/inventory.json`, with in/out points inside each clip's duration_s.

@@ -19,3 +19,7 @@ Reel script: hook, beats, on-screen text, target duration.
 ## How you act
 - Act in Code Mode through studio scripts (`docs/agents/GUIDE.md`); no MCP.
 - Ops: `tasks.claim`, `critic.stage1` with `text=` on hook and on-screen text, `tasks.write` to hand `script.json` to the Director, `tasks.finish`.
+
+## Demo hand-off (package 8)
+- Write T-103 for the copywriter with `inputs`: `script_task: "T-101"`, `profile`, `format: "reel"`. Set `adobe_touched: false`.
+- Write T-104 for the director with `inputs`: `script_task: "T-101"`, `inventory` (`sources/demo/inventory.json`), `format: "reel"`, and `audio` copied unchanged from your task's `inputs.audio`. Set `adobe_touched: false`.

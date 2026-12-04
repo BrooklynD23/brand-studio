@@ -31,7 +31,7 @@ PKG_ENV = "STUDIO_PKG"
 STEP_KEYS = frozenset({
     "seq", "time", "kind", "run_sha", "role", "pkg", "task_id", "round", "op", "args", "target", "effect",
     "model", "cost_usd", "decision", "status", "ok", "ms", "out_sha256", "error", "actor", "note"})
-STEP_KINDS = frozenset({"op", "setting", "control", "human_edit", "revert", "seal", "memory"})
+STEP_KINDS = frozenset({"op", "setting", "control", "human_edit", "revert", "seal", "memory", "demo"})  # demo: P8 runner
 STEP_STATUSES = frozenset({"ok", "error", "paused", "refused"})
 DECISIONS = frozenset({"allow", "ask", "deny"})
 STEP_STR_MAX = 200  # longer strings in a step are cut
@@ -140,3 +140,49 @@ REEL_SHEET_FILE = "contact_sheet.png"  # in the passport bundle
 REEL_KEY_FILE = "reel_hmac.key"  # under KEYS_DIR_PARTS: host-only HMAC key for runs/reels records
 REEL_KEY_BYTES = 32
 REEL_HMAC_FIELD = "hmac"
+
+# Package 8 demo runner (video-demo-plan.md sections 6-8, 16). Owner-only, foreground; never seals, never sends keys.
+DEMO_PKG_RE = r"^demo-[0-9]{8}(-[a-z0-9]+)?$"
+DEMO_SEED_ID = "T-100"
+DEMO_BRIEF_REL = Path("fixtures") / "brief_digital_reel.json"
+DEMO_PROFILE_REL = "fixtures/profile_digital.json"
+DEMO_CLIPS_REL = Path("sources/demo")  # P8-A demo_clips: footage, inventory, rights
+DEMO_INVENTORY_FILE = "inventory.json"
+DEMO_RIGHTS_FILE = "rights.csv"
+DEMO_SIZE = (1080, 1920)
+DEMO_FPS = 30
+DEMO_AUDIO_REL = "fixtures/audio/hidrosfera_60s.m4a"  # owner answer 2 (CC0)
+DEMO_AUDIO_LICENSE_REL = "fixtures/audio/LICENSE.md"
+DEMO_RIGHTS_FIELDS = ("path", "owner", "license", "source", "people")
+DEMO_FFMPEG_TIMEOUT_S = 120
+DEMO_OUT_REL = RUNS_REL / "demo"  # runs/demo/<pkg>/
+DEMO_PATH_PREFIXES = ("sources/demo/", "runs/demo/", "tasks/", "fixtures/")  # every input path must sit under one
+DEMO_PATH_KEYS = ("brief", "profile", "audio", "plan", "inventory", "out", "clips", "cards")  # inputs keys holding paths
+DEMO_ROSTER = ("studio-lead", "script-generator", "brand", "copywriter", "director", "asset-editor", "brand-critic")
+DEMO_REEL_ROLE = "asset-editor"  # its finished task gets the critic nudge
+DEMO_CRITIC_ROLE = "brand-critic"
+DEMO_PROTECTED_PANE = "{ws}:p1"  # the owner's pane in the herd workspace: the runner prints the line, never prompts it
+DEMO_PROMPTABLE = ("idle", "done")  # herdr states that are not mid-turn; working/blocked/unknown wait
+DEMO_POLL_S = 5.0
+DEMO_STUCK_MIN = 10.0  # one re-nudge after this, then Outcome stuck
+DEMO_MAX_MIN = 40.0
+DEMO_PROMPT_TIMEOUT_MS = 15000
+# Prompts carry the task id only, never task fields (injection, plan section 8).
+DEMO_NUDGE = "Task {task_id} in tasks/inbox is for you. Follow your role file and docs/agents/GUIDE.md."
+DEMO_CRITIC_NUDGE = f'Run critique.run(task_id="{{task_id}}", profile="{DEMO_PROFILE_REL}").'
+DEMO_EXIT = {"awaiting_seal": 0, "dry_run": 0, "human": 3, "stuck": 3, "budget": 3, "timeout": 3, "aborted": 3,
+             "refused": 2}
+DEMO_BRIEF_SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "required": ["brand", "format", "goal", "duration_s", "must_say", "must_not", "cta"],
+    "properties": {
+        "brand": {"const": "DIGITAL"}, "format": {"const": "reel"},
+        "goal": {"type": "string", "minLength": 1, "maxLength": 280},
+        "duration_s": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 90},
+                       "minItems": 2, "maxItems": 2},
+        "must_say": {"type": "array", "items": {"type": "string", "maxLength": 120}, "maxItems": 20},
+        "must_not": {"type": "array", "items": {"type": "string", "maxLength": 120}, "maxItems": 20},
+        "cta": {"type": "string", "minLength": 1, "maxLength": 120},
+        "audio": {"type": "string", "pattern": r"^fixtures/audio/[A-Za-z0-9_.-]+\.(m4a|mp3|wav)$"},
+    },
+}

@@ -16,6 +16,8 @@ log = logging.getLogger(__name__)
 _LIST = "herdr agent list"
 _NAME = re.compile(config.NAME_RE)
 _REQUIRED = ("name", "agent_status", "pane_id")
+PROMPT_TIMEOUT_MS = 15000  # herdr agent prompt --timeout
+_PANE_ID = re.compile(r"w[0-9]+:p[0-9]+")  # herdr pane id, e.g. w3:p4
 
 
 class HerdrError(RuntimeError):
@@ -110,9 +112,10 @@ def parse_agent_list(text: str, workspace_id: str) -> tuple[Agent, ...]:
     return tuple(agents)
 
 
-def run(*args: str, timeout: float = config.CMD_TIMEOUT_S) -> str:
-    """Run [HERDR_BIN, *args] and return stdout. Exit != 0 or timeout: HerdrError."""
-    argv = [str(config.HERDR_BIN), *args]
+def run(*args: str, timeout: float = config.CMD_TIMEOUT_S, herdr_bin: str | None = None) -> str:
+    """Run [herdr_bin or HERDR_BIN, *args] and return stdout. Exit != 0 or timeout: HerdrError."""
+    binary = herdr_bin or str(config.HERDR_BIN)
+    argv = [binary, *args]
     cmd = " ".join(("herdr", *args[:3]))
     try:
         proc = subprocess.run(
@@ -124,7 +127,7 @@ def run(*args: str, timeout: float = config.CMD_TIMEOUT_S) -> str:
         raise HerdrError(f"{cmd}: no reply in {timeout:g} s") from None
     except OSError as err:
         log.error("%s: %s", argv, err)
-        raise HerdrError(f"{cmd}: cannot run {config.HERDR_BIN}: {err.strerror}") from None
+        raise HerdrError(f"{cmd}: cannot run {binary}: {err.strerror}") from None
     if proc.returncode != 0:
         out = proc.stderr or proc.stdout
         log.error("%s: exit %d: %s", argv, proc.returncode, out[-500:])
@@ -132,8 +135,16 @@ def run(*args: str, timeout: float = config.CMD_TIMEOUT_S) -> str:
     return proc.stdout
 
 
-def list_agents(workspace_id: str) -> tuple[Agent, ...]:
-    return parse_agent_list(run("agent", "list"), workspace_id)
+def list_agents(workspace_id: str, herdr_bin: str | None = None) -> tuple[Agent, ...]:
+    return parse_agent_list(run("agent", "list", herdr_bin=herdr_bin), workspace_id)
+
+
+def prompt(pane_id: str, text: str, *, timeout_ms: int = PROMPT_TIMEOUT_MS, herdr_bin: str | None = None) -> None:
+    """Submit one prompt to an agent pane (herdr agent prompt). herdr rejects it when the agent is blocked."""
+    if not _PANE_ID.fullmatch(pane_id):
+        raise HerdrError(f"herdr agent prompt: bad pane id {pane_id[:40]!r}")
+    run("agent", "prompt", pane_id, text, "--timeout", str(timeout_ms),
+        timeout=timeout_ms / 1000 + config.CMD_TIMEOUT_S, herdr_bin=herdr_bin)
 
 
 def read_agent(name: str, lines: int) -> str:

@@ -97,6 +97,24 @@ def test_team_panes_get_owner_only_deny_rules(tmp_path, args, agents):
                 "Bash(*.brand-studio*)"} <= set(rules)
 
 
+def test_deny_rules_include_studio_demo(tmp_path):
+    # pkg 8: the demo runner is owner-only; the deny rule backs up the STUDIO_ROLE refusal (D4 gap)
+    proc, calls = _launch(tmp_path, "--apply", "--missing", agents=_agents(drop=("brand",)))
+    assert proc.returncode == 0, proc.stderr
+    launches = [c for c in calls if "--strict-mcp-config" in c]
+    assert launches and all("Bash(*studio demo*)" in _deny(c.replace("\\", "")) for c in launches)
+
+
+def test_deny_rules_cover_root_flag_form(tmp_path):
+    # "studio --root . demo" slips past "Bash(*studio demo*)"; the --root form of each owner-only command is denied
+    proc, calls = _launch(tmp_path, "--apply", "--missing", agents=_agents(drop=("brand",)))
+    assert proc.returncode == 0, proc.stderr
+    want = {f"Bash(*studio*--root*{c}*)" for c in ("demo", "approve", "reject", "passport", "memory", "rules",
+                                                   "calibrate", "mode")}
+    launches = [c for c in calls if "--strict-mcp-config" in c]
+    assert launches and all(want <= set(_deny(c.replace("\\", ""))) for c in launches)
+
+
 def test_code_mode_prompt_answered_once(tmp_path):
     proc, calls = _launch(tmp_path, "--apply", "--missing", agents=_agents(drop=("brand",)), FAKE_PROMPT="1")
     assert proc.returncode == 0, proc.stderr

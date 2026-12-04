@@ -1,0 +1,18 @@
+{
+  "brand": "DIGITAL",
+  "format": "reel",
+  "goal": "A 15-30 s vertical reel introducing DIGITAL: calm abstract motion in the brand palette, one clear message, one call to action.",
+  "duration_s": [
+    15,
+    30
+  ],
+  "must_say": [
+    "DIGITAL"
+  ],
+  "must_not": [
+    "6 layers",
+    "six layers"
+  ],
+  "cta": "Follow DIGITAL for more.",
+  "audio": "fixtures/audio/hidrosfera_60s.m4a"
+}

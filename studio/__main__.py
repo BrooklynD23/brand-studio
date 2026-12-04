@@ -17,13 +17,14 @@ CONTROL_CMDS = {"pause": "paused", "resume": "running", "takeover": "human_contr
 PASSTHROUGH = {"config": "studio.settings", "log": "studio.steplog", "page": "studio.page",
                "passport": "studio.passport", "passport-keys": "studio.passport_keys",  # pkg 3
                "calibrate": "studio.calibration",  # pkg 6
-               "memory": "studio.memory", "rules": "studio.proposals"}  # pkg 5
+               "memory": "studio.memory", "rules": "studio.proposals",  # pkg 5
+               "demo": "studio.demo"}  # pkg 8: owner-only demo runner
 # D2: mode, budget, Codex backup, approvals and control change only from the owner's CLI or the local page.
 SEAL_CMDS = ("approve-asset", "reject-asset", "seal-queue", "verify-seals")  # pkg 2: args go to studio.seal.main
 OWNER_ONLY = {"mode", "approve", "deny", "handback", "page", "revert", "approve-asset", "reject-asset", *CONTROL_CMDS,
-              "passport", "passport-keys", "calibrate", "memory", "rules"}
+              "passport", "passport-keys", "calibrate", "memory", "rules", "demo"}
 OWNER_ONLY_CONFIG = {"set"}
-ROOTED_CMDS = ("passport", "memory", "rules", "calibrate")  # their main() takes the --root value
+ROOTED_CMDS = ("passport", "memory", "rules", "calibrate", "demo")  # their main() takes the --root value
 
 
 class Refused(Exception):

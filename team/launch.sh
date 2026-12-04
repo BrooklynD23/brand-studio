@@ -35,6 +35,11 @@ DENY_RULES=(
   # pkgs 2-6: owner-only seal/passport/memory/rules/calibrate; signing keys, rejection memory and eval labels
   'Bash(*studio reject*)' 'Bash(*studio passport*)' 'Bash(*studio memory*)' 'Bash(*studio rules*)'
   'Bash(*studio calibrate*)' 'Read(~/.brand-studio/**)' 'Read(~/.brand-studio-eval/**)' 'Bash(*.brand-studio*)'
+  'Bash(*studio demo*)'  # pkg 8: the demo runner is owner-only
+  # "studio --root X <cmd>" slips past the rules above; the --root form of each owner-only command
+  'Bash(*studio*--root*demo*)' 'Bash(*studio*--root*approve*)' 'Bash(*studio*--root*reject*)'
+  'Bash(*studio*--root*passport*)' 'Bash(*studio*--root*memory*)' 'Bash(*studio*--root*rules*)'
+  'Bash(*studio*--root*calibrate*)' 'Bash(*studio*--root*mode*)'
 )
 PANE_SETTINGS="$(jq -cn '{permissions: {deny: $ARGS.positional}}' --args "${DENY_RULES[@]}")"
 
