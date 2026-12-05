@@ -48,6 +48,39 @@ FADE = 0.35
 CREDIT = "Music: Hidrosfera by Lebrozu, CC0 (Wikimedia Commons)"
 
 
+# ---- 0 cover, 0b goal --------------------------------------------------------------------------------
+GOAL = ("Turn one brand brief into a finished, on-brand 9:16 Reel with a team of 7 Claude agents.",
+        "Steer each agent with prompt engineering: a role prompt, untrusted input kept as quoted data, schema-bound output.",
+        "Gate every asset: deterministic brand rules first, then a Claude judge sampled 3 times.",
+        "Keep the human in charge: the owner seals each asset, and it ships with a signed C2PA record.")
+
+
+def seg_cover(t):
+    img, d = canvas()
+    put(d, (W // 2, 430), "Danny Tran", 84, INK, bold=True, anchor="mm")
+    half = int(260 * ease(t / 1.0))
+    d.rectangle((W // 2 - half, 505, W // 2 + half, 511), fill=RED)
+    put(d, (W // 2, 575), "A5  -  Prompt Engineering", 44, MUTED, anchor="mm")
+    put(d, (W // 2, 660), "brand-studio", 30, BLUE, anchor="mm")
+    return img
+
+
+def seg_goal(t):
+    img, d = canvas()
+    put(d, (160, 220), "What this project set out to do", 52, INK, bold=True)
+    d.rectangle((160, 300, 160 + int(220 * ease(t / 0.8)), 305), fill=RED)
+    y = 380
+    for i, line in enumerate(GOAL):
+        if t < 0.6 + i * 1.6:
+            break
+        put(d, (160, y), f"{i + 1}", 34, (RED, BLUE, PURPLE, GREEN)[i], bold=True)
+        for row in wrap(line, 34, W - 420):
+            put(d, (230, y), row, 34, INK)
+            y += 48
+        y += 30
+    return img
+
+
 # ---- 1 title, 2 terminal -------------------------------------------------------------------------
 def seg_title(t):
     img, d = canvas()
@@ -294,7 +327,7 @@ def seg_outro(t):
 
 
 # ---- assembly ------------------------------------------------------------------------------------------
-SEGMENTS = [("title", 5, seg_title), ("command", 12, seg_terminal), ("hierarchy", 60, seg_hierarchy),
+SEGMENTS = [("cover", 5, seg_cover), ("goal", 12, seg_goal), ("title", 5, seg_title), ("command", 12, seg_terminal), ("hierarchy", 60, seg_hierarchy),
             ("rework", 8, seg_rework), ("code", 25, seg_code), ("critic", 15, seg_critic), ("reel", 20, Reel()),
             ("seal", 20, seg_seal), ("outro", 8, seg_outro)]
 
