@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- hand-written, not exported from Lightroom. Layout is a best guess; check against a real export. -->
+<x:xmpmeta xmlns:x="adobe:ns:meta/">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about=""
+    xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+    crs:Version="16.0" crs:ProcessVersion="11.0" crs:WhiteBalance="Custom"
+    crs:IncrementalTemperature="12" crs:IncrementalTint="-4"
+    crs:Exposure2012="+0.50" crs:Contrast2012="+15" crs:Highlights2012="-40"
+    crs:Shadows2012="+25" crs:Whites2012="+10" crs:Blacks2012="-8"
+    crs:HasCrop="True" crs:CropLeft="0.05" crs:CropTop="0.1" crs:CropRight="0.95" crs:CropBottom="0.9" crs:CropAngle="0">
+   <crs:Vibrance>+20</crs:Vibrance>
+   <crs:Saturation>-5</crs:Saturation>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>

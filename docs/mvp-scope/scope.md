@@ -15,8 +15,8 @@ Marks: (verified) = checked locally or on a primary page; (unverified) = not che
 2. **DIGITAL brand: closed.** The owner owns DIGITAL and gave full authorization (2026-11-20); recorded in the profile as a consent record (section 6), scope: demo use and the MVP. No org letter needed.
 3. **Posting (later phase): closed, approved** (owner, 2026-11-21). One owner approval click per post, before any upload, via the YouTube Data API
    and Instagram Graph API under the section 7 conditions, after B5. The MVP still ends at the approved folder. Instagram needs a public media host (section 8; question 4).
-4. **Judge vendor: closed, approved pending B6** (owner, 2026-11-20). Codex is primary (WSL2, bwrap). When Codex is down and the customer has a Google key,
-   Gemini is the fallback judge; Gemini runtime use stays off until B6 passes for Google. Until then, or without a Google key: Claude, logged as same-vendor.
+4. **Judge vendor: closed, revised** (owner, 2026-11-23; was Codex primary, 2026-11-20). Claude is the primary stage 2 judge (`judge.py`), logged same_vendor=true.
+   Codex is the backup, gated until B6 (OpenAI data terms) passes: off unless `STAGE2_CODEX_BACKUP=1`. Gemini stays off until B6 passes for Google. No verdict: human review.
 5. **Adobe AI/ML clause (Developer Terms 6.16): closed, option B** (owner, 2026-11-21). Adobe-touched assets (any
    Photoshop or Premiere render, any Adobe-only effect) go to human review only: no stage 2 AI judge, no previews of Adobe
    output to any vendor, at runtime or in eval. Non-Adobe assets and copy keep the full pipeline (stage 1, stage 2 per
@@ -26,7 +26,7 @@ Marks: (verified) = checked locally or on a primary page; (unverified) = not che
    (https://github.com/BrooklynD23/brand-studio) is public since 2026-11-21 (owner decision), so the grader needs no invite. Supported by 4.1(A) and 5.1; `legal/adobe.md`.
 7. **Antigravity: settled, verification pending.** Excluded from every MVP runtime path, including model routing and any multi-model agent (owner decision).
    Build-time use only by the owner directly, as their own tool, and only after its terms clause 6 is read verbatim (so far a research summary: bars "using third party software, tools, or services to access the Service").
-8. **Unattended runs vs worldwide PSLT §1.2: OPEN, owner decision needed.** §1.2 bars install or access "for operations not initiated by an individual
+8. **Unattended runs vs worldwide PSLT §1.2: closed, allowed** (owner, 2026-11-23; the basis for the Sales Order permission is the owner's, not recorded in this repo). Earlier text, kept for the record: §1.2 bars install or access "for operations not initiated by an individual
    User (e.g., automated server processing or robotic process automation...) unless permitted in a Sales Order". Working reading: Auto mode is started from
    the owner's session, so it is user-initiated; scheduled, unattended or batch runs that touch Adobe apps are excluded until the Sales Order permits them (question 1).
 
@@ -44,7 +44,7 @@ alt text. A team of 7 agents does the work; the customer can pause or take over 
 ## 2. Harness hierarchy
 
 Deterministic code (the companion) owns apps, files, network, policy, routing and the step log. LLM harnesses decide.
-Every harness reaches tools only through `studio-mcp` (section 4); all CLIs here expose MCP config (verified in `--help`).
+Every harness reaches tools only through the `studio` harness (owner, 2026-11-23; replaces `studio-mcp`): agents write scripts against a typed API (`python -m studio describe|search`) and run them with `python -m studio run` in a bwrap sandbox with no network, Cloudflare Code Mode style; team panes run Claude Code Code Mode with `--strict-mcp-config` and no MCP servers. See `docs/agents/GUIDE.md`.
 
 **Runtime providers:** Anthropic and OpenAI required (customer keys); Google optional (fallback judge if B6 passes, eval); Grok out until its terms are read (403).
 **Fallback: single-provider mode**: if one provider is down or its key is missing, every role runs on the other, and the step log marks same-vendor judging (user Q5).
@@ -54,15 +54,15 @@ Every harness reaches tools only through `studio-mcp` (section 4); all CLIs here
 | 0 | Owner | Profile, budget, consent per image, mode, takeover, approval | Only actor that can approve export |
 | 1 | `studio companion` + router | Plugin socket, policy, budget ledger, step log, packager, routed single calls (9a) | Existing atomic claim, `../brand-studio/bridge/tasks.py` |
 | 1 | Herdr 0.9.5 (verified) | 7 panes, one per LLM role | Pane CLI usage: (unverified), week 4 |
-| 2 | `claude` 2.1.329 | The team: Studio Lead; stills (Asset Editor, Copywriter); video (Script Generator, Director); Brand | `--strict-mcp-config`, `--tools`, `--json-schema`, `--max-budget-usd`, `--output-format`, `--fallback-model`. Image input with built-in tools removed: (unverified), week 1 |
-| 3 | `codex` 0.169.0 in WSL2 | Brand Critic stage 2, primary judge | `exec -i`, `--output-schema`, `-s read-only`, `-C`, `--ephemeral`, `--ignore-user-config`, `--json`; under bwrap 0.9.0. The Codex desktop app may run too; the pipeline uses only `codex exec` |
+| 2 | `claude` 2.1.329 | The team: Studio Lead; stills (Asset Editor, Copywriter); video (Script Generator, Director); Brand. Brand Critic stage 2, primary judge (owner, 2026-11-23; same-vendor, logged) | `--strict-mcp-config`, `--tools`, `--json-schema`, `--max-budget-usd`, `--output-format`, `--fallback-model`. Stage 2 image input verified 2026-11-23 (2.1.330): `-p` with `--tools Read`, prompt on stdin, verdict in `structured_output` |
+| 3 | `codex` 0.169.0 in WSL2 | Brand Critic stage 2, backup judge (owner, 2026-11-23); off until B6 passes for OpenAI (`STAGE2_CODEX_BACKUP=1`) | `exec -i`, `--output-schema`, `-s read-only`, `-C`, `--ephemeral`, `--ignore-user-config`, `--json`; under bwrap 0.9.0. The Codex desktop app may run too; the pipeline uses only `codex exec` |
 | 3 | `gemini` 0.32.1 | Fallback judge (approved; off until B6 passes for Google, conflict 4); eval judge (processes video) | `-p`, `-o json`, `--approval-mode plan`. Image and video input not in `--help`: (unverified) |
 | 5 | `cursor-agent` 2026.11.11 | Build time only, owner-driven: plan review, worktree implementer | `--mode plan`, `--model`, `-w`. Cursor AUP reportedly bars automated access (unverified) |
 | 5 | `devin` 3000.12.57, `codex review` | Build time: long code tasks in cloud sessions; pre-merge review | `--cloud`, `--export`; `review` |
 | 5 | Antigravity | Excluded from every runtime path (routing, multi-model agents); owner's own direct tool only, after clause 6 is read verbatim (conflict 7) | - |
 
 - Build-time harnesses see the code repo only; profiles, assets and keys live outside it. `plugin/` stays out of Devin
-  cloud sessions and out of the repo until B1 passes. Meta MUSE: off until its ToS and AUP are read. Not used: `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE` (absent in 2.1.329).
+  cloud sessions and out of the repo until B1 passes. Meta MUSE: off until its ToS and AUP are read. Code Mode (`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`) is used by the team panes since 2026-11-23 (2.1.330+; `team/launch.sh`, `docs/agents/GUIDE.md`).
 
 ## 3. Agent roster: a team of 7 agents plus code
 
@@ -78,7 +78,7 @@ router (9a) may move routed subtasks to cheaper models.
 | 4 | Video | Script Generator | Reel script: hook, beats, on-screen text, target duration | Brief, profile voice, clip inventory | `script.json` | Fits 15-90 s (guess); no banned facts; voice check | `claude`, Sonnet 5.5 |
 | 5 | Video | Director | Shot list from owned clips: order, in/out points, pacing, transitions | Script, clip inventory (ffprobe data, keyframes) | `plan.json` for the Editor | Valid against the inventory; owner rating | `claude`, Opus 5.5 |
 | 6 | Brand | Brand | Brand assets from the profile: wordmark cards, lower thirds, end cards; holds `gen.*` (Generator absorbed, off until the B1 generative check passes and per-image consent) | Profile, layout presets, task | Brand layers and cards; provenance | Stage 1 color and type rules; no person generation | `claude`, Sonnet 5.5 |
-| 7 | Brand | Brand Critic | Stage 1 deterministic; stage 2 judgment by another vendor | Non-Adobe renders and copy only (conflict 5), script, profile, rubric | `critic.json` with reasons | Stage 2 cannot pass a stage 1 failure; 2 reworks, then human queue | `critic.py`; `codex` (WSL2); fallback Gemini (conflict 4) |
+| 7 | Brand | Brand Critic | Stage 1 deterministic; stage 2 judgment: Claude primary (same-vendor, logged) | Non-Adobe renders and copy only (conflict 5), script, profile, rubric | `critic.json` with reasons | Stage 2 cannot pass a stage 1 failure; 2 reworks, then human queue | `critic.py`; `judge.py`: Claude; backup `codex` (WSL2, off until B6, `STAGE2_CODEX_BACKUP=1`); Gemini off until B6 |
 | - | Code | Channel Packager | Assemble passed work for review; run approved export | Passed renders, copy, critic and provenance records | `review/<pkg>/`, then `approved/<pkg>/` | No network; never reads failed drafts | Companion code, no model |
 
 Adobe-touched work (conflict 5): Editor and Director see only its step log entry and the human-review flag; they get numeric
@@ -93,7 +93,7 @@ quoted JSON fields only. Stage 1 injection regexes are tuned on 10 dev plants; t
 Our catalog is about 30 bindings (guess), so the token win over Cloudflare's ~1.17M vs ~1,000 (brief) is small. We use
 search/execute for one reason: every action crosses one choke point where it is logged, paused, policy-checked or refused.
 
-**Track B (MVP): `studio-mcp`.** Each pane launches `studio mcp` (stdio MCP shim, `mcp` 2.3.0, MIT, verified) that
+**Superseded 2026-11-23 (owner): Track B is replaced by the `studio` Code Mode harness (`studio/`, `docs/agents/GUIDE.md`); text kept for the record.** **Track B (MVP): `studio-mcp`.** Each pane launches `studio mcp` (stdio MCP shim, `mcp` 2.3.0, MIT, verified) that
 forwards to the companion daemon over a local socket with the session token. Two tools:
 
 1. `search(query, limit=5)`: read-only lookup over the binding catalog: `task.*`, `ps.*` (Photoshop plugin), `pr.*`
@@ -184,7 +184,7 @@ own calls around that. Modes (user Q1):
 | Credential theft | Agents never see or type Adobe credentials; the owner logs in by hand; the companion never reads Adobe tokens or app storage |
 | Generated code escapes | Deno with no permissions inside bwrap; 50-call cap; code logged before running |
 | Prompt injection | Untrusted fields quoted as data; stage 1 checks; no publish binding exists to abuse |
-| Judge reads secrets | `codex exec --ephemeral --ignore-user-config --skip-git-repo-check -C <scratch> -s read-only --json --output-schema rubric.schema.json -i <render>` in WSL2 inside bwrap (`--unshare-all --share-net --clearenv`) binding only the Codex binary, its auth and `<scratch>`; env holds the OpenAI key only; 120 s and 15 calls per package (guess). Nested sandbox: unverified. Fallback judges get the same scratch-only inputs |
+| Judge reads secrets | `codex exec --ephemeral --ignore-user-config --skip-git-repo-check -C <scratch> -s read-only --json --output-schema rubric.schema.json -i <render>` in WSL2 inside bwrap (`--unshare-all --share-net --clearenv`) binding only the Codex binary, its auth and `<scratch>`; env holds the OpenAI key only; 120 s and 15 calls per package (guess). Nested sandbox: unverified. Codex is the backup judge since 2026-11-23. Claude primary judge: `claude -p` in a temp dir holding only a copy of the render, `--tools Read`, `--strict-mcp-config`, `--no-session-persistence`, `--max-budget-usd 0.50`; reads outside that dir: see the 2026-11-23 check in `judge.py` |
 | Real people | Non-generative edits are the default. Per-image consent: the customer confirms consent for each `people=y` image; the log records who, when, sha256, and the ops and vendors covered. With it: non-Adobe renders may go to those vendors (after B6 passes for each) and generative edits are allowed once B1's generative check passes. Without it: hard deny on generative ops, no pixels to any vendor (numeric stats only). No text-to-image people ever |
 | Key leaks | Each harness and router call gets only its own vendor key; logs redact key patterns; startup fails if a key file is world-readable |
 
@@ -278,7 +278,7 @@ Prices in `model-routing.md` (Opus 5.5 $4/$20, Sonnet 5.5 $2/$10, verified per c
 | Studio Lead (Opus): ~40k in, 8k out | $0.30 | $0.80 |
 | Asset Editor (Sonnet): 5 x passes x ~25k in, 4k out | $0.70 | $1.40-$3.00 |
 | Copywriter (Opus): ~30k in, 6k out per pass | $0.25 | $0.75 |
-| Critic stage 2 (Codex; fallback Gemini or Claude): 5-15 calls | $0.15-$0.50 | $1.50 |
+| Critic stage 2 (Claude; backup Codex): 5-15 calls | $0.15-$0.50 | $1.50 |
 | Harness overhead | $0.30 | $1.00 |
 | **Post package total** | **$1.50-$3** | **$6-$10** |
 | Reel add-on: Script (Sonnet), Director (Opus, keyframes), Brand cards (Sonnet), Editor, copy, judge | +$1-$2.50 | +$5 |
@@ -304,7 +304,7 @@ Full price data and the per-task table: `model-routing.md` (draft until the week
 | Medium | Sonnet 5.5 $2/$10 | gpt-6.1-terra $1/$5 (vision); gpt-6.2-sol $2/$10 | gemini-3.5-flash-lite $0.30/$2.50 (video) |
 | Hard | Opus 5.5 $4/$20; Fable 5.2 $8/$40 | gpt-6.2-astra $8/$40 (context 272K vs 1.05M: verify) | gemini-4-carbon $2/$10, **$4/$20 from Dec 1 2026** |
 
-- Kept on the expensive tier: Copywriter (Opus 5.5) and stage 2 judgment (Codex; fallback Gemini). Director starts hard.
+- Kept on the expensive tier: Copywriter (Opus 5.5) and stage 2 judgment (Claude; backup Codex). Director starts hard.
 - OpenAI prices rise above 272K input; gemini-3.8-flash rises Jan 1 2027; Google reroutes 2.5 Pro and 2.5 Flash on Dec 1 2026.
 - Grok: out of runtime until its terms are read (403); grok-4.1-fast's $0.20/$0.50 is secondary-source only. Antigravity: never a routing target (conflict 7).
 
@@ -366,7 +366,7 @@ Arms (same bindings, adapter, profile and budget; no takeovers during runs):
 - Blind: one script exports render + caption pairs (and Reels) to neutral filenames, without critic, provenance or
   manifest files; the owner marks "would post as-is" (y/n) per asset.
 - Judges: Codex (OpenAI, WSL2), Gemini (video-capable; CLI video input unverified) and Claude score all owner-rated
-  assets (self-preference). Fallback judge in runtime: Gemini (conflict 4). Copywriter Opus vs Sonnet, blind (tone).
+  assets (self-preference). Runtime judge: Claude, Codex backup (conflict 4, owner 2026-11-23). Copywriter Opus vs Sonnet, blind (tone).
   Each 9a cell vs its escalation tier. Swap a default only if agreement intervals do not overlap. Meta MUSE: off.
 - Diagnostics, not gates: takeovers per package, plugin op failures per 100 steps, fallback-judge share, escalation
   rate per routed task. Any missed threshold is reported as "not demonstrated" with the number, plus one place the team did worse.
@@ -381,7 +381,7 @@ Done 2026-11-20 (header list). User to install: UXP Developer Tool (Adobe login)
 | 2 | Deno sandbox test + `studio-mcp`; UXP regression suite skeleton for Photoshop (B3) |
 | 3 | Step log with the 17(B) recording scope, Default and Auto modes, revert by replay, takeover, local page, socket and policy tests (B2). CI 3-6 |
 | 4 | `project.json`, `critic.py` stage 1, `roles/*.md` for all 7 roles, Herdr panes; router with `test_router.py`; IG post 4:5 end to end; approve -> export |
-| 5 | Codex stage 2 in WSL2 on Pillow renders (after B6 for OpenAI); measured `routing.json` (9a); eval arms A, A+, B, C; A5 demo video (DIGITAL, owner-authorized) |
+| 5 | Claude stage 2 on Pillow renders (Codex backup in WSL2 after B6 for OpenAI); measured `routing.json` (9a); eval arms A, A+, B, C; A5 demo video (DIGITAL, owner-authorized) |
 | 6 | Reels 9:16: Script -> Director -> Premiere plugin (or ffmpeg); Windows installer and signing (after B1 5.1); `gen.*` only after the B1 generative pass |
 
 Blocking items (no build past the week named until closed):
@@ -393,7 +393,7 @@ Blocking items (no build past the week named until closed):
 | B3 | UXP-only regression suite; fixtures hold our protocol messages only; runs are started by hand on the owner's machine (on a Photoshop update, a plugin op change, or a release tag) | Suite fails on a broken op or API change; mock written from our spec; Photoshop first, Premiere when installed | Week 2 |
 | B4 | DIGITAL profile: palette, fonts, voice and mission, banned and held facts, no-commercial-claims rule, layout presets, layer map; wordmark "DIGITAL" for the whole MVP (logo later, not blocking) | Owner signs off `profile.yaml` and `voice.md`; one PSD mapped; authorization record stored | Week 1 |
 | B5 | Posting terms (later phase). YouTube API Services and Google APIs: consent per upload, one project per client, quota (`videos.insert` units), audit, AI disclosure field, unverified-project status. Instagram Graph API: professional account, Page authorization, public URL, posting limit, container expiry, access level, app review, Reels specs, AI-label rule | Each condition quoted with URL and date; quota and limits checked in Cloud Console and via `content_publishing_limit`; pass, fail or ask per check | Before any posting work (not MVP) |
-| B6 | Vendor input-data terms: OpenAI (judge, router), Google (fallback judge at runtime, eval), xAI Grok (terms returned 403), Meta (MUSE ToS and AUP; Instagram data terms if posting starts) | Terms read; training, retention, region recorded per vendor; a fail keeps that vendor off | OpenAI before week 5; Google before runtime fallback or the eval; Grok and Meta before any use |
+| B6 | Vendor input-data terms: OpenAI (backup judge, router), Google (fallback judge at runtime, eval), xAI Grok (terms returned 403), Meta (MUSE ToS and AUP; Instagram data terms if posting starts) | Terms read; training, retention, region recorded per vendor; a fail keeps that vendor off | OpenAI: **recorded 2026-11-23** in `docs/mvp-scope/vendor-terms.md` (API keys pass; a personal ChatGPT login needs the training toggle off). Google before runtime fallback or the eval; Grok and Meta before any use |
 
 Shippable before B1 passes: the companion with Pillow and ffmpeg adapters only. No plugin, no `.ccx`, no customer install.
 

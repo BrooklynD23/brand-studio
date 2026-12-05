@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# One command for the owner's herd video demo (package 8). Run from your own WSL shell, never in an agent pane.
+#   ./demo [--pkg demo-YYYYMMDD]       start missing agents, wait for all 7, run (or resume) the demo runner
+# It never changes the mode (D2), never seals (Q1), and never touches the owner's pane.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+PY=.venv/bin/python
+PKG="demo-$(date +%Y%m%d)"
+[[ "${1:-}" == "--pkg" && -n "${2:-}" ]] && PKG="$2"
+WAIT_S=600
+
+if [[ -n "${STUDIO_ROLE:-}" ]]; then echo "demo: refused inside an agent pane (STUDIO_ROLE=$STUDIO_ROLE)"; exit 2; fi
+mode="$($PY -m studio config get mode)"
+if [[ "$mode" != "auto" ]]; then
+  echo "demo: mode is '$mode'. Approve Auto once yourself: $PY -m studio mode auto"; exit 2
+fi
+[[ -f sources/demo/inventory.json ]] || $PY -m studio demo clips
+
+echo "demo: starting any missing agents (team/launch.sh --apply --missing)"
+bash team/launch.sh --apply --missing >> runs/herd-tui/launch.log 2>&1 || { echo "demo: launch failed, see runs/herd-tui/launch.log"; exit 1; }
+
+echo "demo: waiting for all 7 agents to be ready (max ${WAIT_S}s)"
+for ((t = 0; t < WAIT_S; t += 5)); do
+  if $PY - <<'EOF'
+import json, subprocess, sys
+from studio.constants import DEMO_ROSTER
+agents = json.loads(subprocess.run(["herdr", "agent", "list"], capture_output=True, text=True, timeout=10).stdout)
+ready = {a.get("name") for a in agents["result"]["agents"] if a.get("agent_status") in ("idle", "done")}
+missing = [r for r in DEMO_ROSTER if r not in ready]
+print("demo: ready" if not missing else f"demo: not ready: {', '.join(missing)}")
+sys.exit(1 if missing else 0)
+EOF
+  then break; fi
+  sleep 5
+done
+
+echo "demo: running pkg $PKG (Ctrl+C stops the runner only; agents finish their step; rerun ./demo to resume)"
+set +e
+PYTHONUNBUFFERED=1 $PY -m studio demo start --pkg "$PKG" 2>&1 | grep --line-buffered -v "bad 'name'; skipped"
+code=${PIPESTATUS[0]}
+set -e
+if [[ $code == 0 ]]; then
+  echo "demo: seal it yourself: press v in ./herd, or run: $PY -m studio approve-asset <TASK_ID> --reason \"on brand\""
+fi
+exit "$code"

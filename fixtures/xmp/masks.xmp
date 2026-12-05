@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- hand-written, not exported from Lightroom. Layout is a best guess; check against a real export. -->
+<x:xmpmeta xmlns:x="adobe:ns:meta/">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about=""
+    xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+    crs:Version="16.0" crs:ProcessVersion="11.0">
+   <crs:MaskGroupBasedCorrections>
+    <rdf:Seq>
+     <rdf:li>
+      <rdf:Description crs:What="Correction" crs:CorrectionAmount="1" crs:CorrectionActive="true"
+        crs:CorrectionName="Brush 1" crs:LocalExposure2012="0.35" crs:LocalContrast2012="0">
+       <crs:CorrectionMasks>
+        <rdf:Seq>
+         <rdf:li crs:What="Mask/Paint" crs:MaskValue="1" crs:Radius="0.04" crs:Flow="0.8" crs:Feather="0.6">
+          <crs:Dabs>
+           <rdf:Seq>
+            <rdf:li>d 0.200000 0.300000</rdf:li>
+            <rdf:li>d 0.250000 0.320000</rdf:li>
+            <rdf:li>d 1.200000 0.340000</rdf:li>
+           </rdf:Seq>
+          </crs:Dabs>
+         </rdf:li>
+        </rdf:Seq>
+       </crs:CorrectionMasks>
+      </rdf:Description>
+     </rdf:li>
+     <rdf:li>
+      <rdf:Description crs:What="Correction" crs:CorrectionAmount="1" crs:CorrectionActive="true"
+        crs:CorrectionName="Sky gradient" crs:LocalHighlights2012="-0.5">
+       <crs:CorrectionMasks>
+        <rdf:Seq>
+         <rdf:li crs:What="Mask/Gradient" crs:MaskValue="1" crs:ZeroX="0.5" crs:ZeroY="0.6" crs:FullX="0.5" crs:FullY="0.1"/>
+        </rdf:Seq>
+       </crs:CorrectionMasks>
+      </rdf:Description>
+     </rdf:li>
+     <rdf:li>
+      <rdf:Description crs:What="Correction" crs:CorrectionAmount="1" crs:CorrectionActive="true"
+        crs:CorrectionName="Vignette radial" crs:LocalExposure2012="-0.3" crs:LocalSaturation="0.2">
+       <crs:CorrectionMasks>
+        <rdf:Seq>
+         <rdf:li crs:What="Mask/CircularGradient" crs:MaskValue="1" crs:Top="0.2" crs:Left="0.1"
+           crs:Bottom="0.8" crs:Right="0.9" crs:Angle="0" crs:Midpoint="50" crs:Roundness="0"
+           crs:Feather="50" crs:Flipped="true"/>
+         <rdf:li crs:What="Mask/Gradient" crs:MaskValue="1" crs:ZeroX="0" crs:ZeroY="0" crs:FullX="1" crs:FullY="1"/>
+        </rdf:Seq>
+       </crs:CorrectionMasks>
+      </rdf:Description>
+     </rdf:li>
+    </rdf:Seq>
+   </crs:MaskGroupBasedCorrections>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>

@@ -1,0 +1,6 @@
+# CI and dev tools, pinned to the .venv versions (week 3 plan WP7). Transitive deps float.
+pillow==13.0.0
+jsonschema==4.26.0
+pytest==9.2.0
+ruff==0.17.6
+c2pa-python==0.39.0

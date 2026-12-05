@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<!--
+  SOURCE FILE. This HTML is the source of docs/herd-technical-manual.pdf.
+  The first PDF (2026-11-23) had no source in the repo; this file recreates it and adds packages 1-6.
+  Edit this file, then render the PDF from the brand-studio folder:
+    google-chrome --headless=new --no-sandbox --disable-gpu --no-pdf-header-footer \
+      --print-to-pdf=$PWD/docs/herd-technical-manual.pdf file://$PWD/docs/manual/herd-technical-manual.html
+  Language: ASD-STE100 style. Sentences of 20 words or fewer, active voice, imperative instructions, one term per thing.
+-->
+<html lang="en"><head><meta charset="utf-8"><title>herd and brand-studio: Technical Manual</title>
+<style>
+@page{size:A4;margin:18mm 16mm 18mm 16mm}
+body{font-family:Arial,Helvetica,sans-serif;font-size:10.5pt;line-height:1.45;color:#111}
+h1{color:#1f3a5f;text-align:center;font-size:28pt;margin:0 0 2pt}
+.sub{text-align:center;font-size:16pt;margin:0 0 18pt}
+h2{color:#1f3a5f;font-size:16pt;margin:16pt 0 6pt;break-after:avoid}
+h3{color:#1f3a5f;font-size:12pt;margin:12pt 0 4pt;break-after:avoid}
+table{width:100%;border-collapse:collapse;margin:6pt 0 8pt;font-size:9.5pt}
+th{background:#1f3a5f;color:#fff;text-align:left;padding:4pt 6pt}
+td{border:1px solid #b8c2cf;padding:4pt 6pt;vertical-align:top}
+tr:nth-child(even) td{background:#f3f6fa}
+tr{break-inside:avoid}
+ol{padding-left:18pt}li{margin:3pt 0}
+.note{background:#fff7dc;padding:5pt 8pt;break-inside:avoid}
+.warn{background:#fde8e8;padding:5pt 8pt;break-inside:avoid}
+code{font-family:Consolas,"Courier New",monospace;font-size:9pt}
+</style></head><body>
+<h1>herd and brand-studio</h1><p class="sub">Technical Manual</p>
+<p>Document date: 2026-11-27. Covers commits 50bb689 (herd cockpit) and b535c49 (brand-studio pipeline) on branch main. Also covers packages 1 to 6 on branch feat/stage3-seal.</p>
+<p>Language: ASD-STE100 style, Simplified Technical English. Read this manual in the order shown.</p>
+<p>Source: docs/manual/herd-technical-manual.html. Edit the HTML, then render this PDF again.</p>
+
+<h2>1. Purpose and scope</h2>
+<p>This manual describes how to start, operate and test two systems.</p>
+<table><thead><tr><th>System</th><th>What it does</th></tr></thead><tbody><tr><td>herd</td><td>A terminal cockpit that shows the Herdr agents of workspace w3 and lets you open them. It also seals tasks (key v).</td></tr><tr><td>brand-studio</td><td>A local pipeline that checks, judges, seals and renders social media posts. Stage 1 is local code. Stage 2 is a model judge.</td></tr></tbody></table>
+<p>This manual does not cover Herdr itself. Refer to the Herdr documentation for Herdr commands.</p>
+
+<h2>2. Prerequisites</h2>
+<ol><li>Start Windows Subsystem for Linux (WSL 2) with an Ubuntu distribution.</li><li>Make sure Herdr is installed at ~/.local/bin/herdr.</li><li>Make sure the project virtual environment exists at brand-studio/.venv.</li><li>Make sure Python 3.12 is available inside the virtual environment.</li><li>For package 3, make sure c2pa-python 0.39.0 is installed from requirements-dev.txt (decision Q13).</li></ol>
+<p class="note"><b>Note:</b> Run herd from WSL. Windows PowerShell cannot run ./herd.</p>
+
+<h2>3. Start herd</h2>
+<ol><li>Open a WSL terminal.</li><li>Run: cd into your brand-studio checkout</li><li>Run: ./herd</li><li>Check that the title reads HERD brand-studio-team w3.</li></ol>
+<p>To start the plain-text view for a screen reader, run: ./herd --plain</p>
+<p>The terminal must be at least 30 columns wide and 12 rows high. A smaller terminal shows a Too small message.</p>
+
+<h2>4. Main screen</h2>
+<p>The main screen has three parts: a title line, a status line with counts, and a team list. The bottom two lines show the herdr status and the key help.</p>
+<p>Each agent card shows a marker, a state glyph, the card number, the agent name and the state word. The selected card has a &gt; marker.</p>
+<table><thead><tr><th>Word</th><th>Glyph</th><th>Reason shown</th><th>Meaning</th></tr></thead><tbody><tr><td>BLOCKED</td><td>[!]</td><td>needs input</td><td>The agent waits for you. Open it first.</td></tr><tr><td>MISSING</td><td>[x]</td><td>pane gone</td><td>No agent with this name is in workspace w3.</td></tr><tr><td>DONE</td><td>[+]</td><td>review output</td><td>The agent finished. Review its output.</td></tr><tr><td>UNKNOWN</td><td>[?]</td><td>can't tell</td><td>Herdr reports a status that herd does not know.</td></tr><tr><td>STARTING</td><td>[~]</td><td>not ready yet</td><td>The agent starts and is not ready for input.</td></tr><tr><td>WORKING</td><td>[*]</td><td>busy</td><td>The agent works. The glyph spins unless motion is off.</td></tr><tr><td>IDLE</td><td>[z]</td><td>waiting</td><td>The agent waits for a task.</td></tr></tbody></table>
+<p>Blocked, missing and done cards appear first in the list. Other cards follow in card-number order.</p>
+
+<h2>5. Keys</h2>
+<table><thead><tr><th>Key</th><th>Action</th></tr></thead><tbody><tr><td>Up, Down, j, k</td><td>Move the selection. The selection does not wrap.</td></tr><tr><td>1 to 9</td><td>Select the card with that number.</td></tr><tr><td>n or Tab</td><td>Select the next card that needs attention.</td></tr><tr><td>Enter</td><td>Open the selected agent in Herdr. Inside Herdr, focus its pane.</td></tr><tr><td>d or Right</td><td>Show the details of the selected agent.</td></tr><tr><td>Esc or Left</td><td>Go back one screen.</td></tr><tr><td>a</td><td>Open the full Herdr interface.</td></tr><tr><td>r</td><td>Refresh the agent list now.</td></tr><tr><td>t</td><td>Change the theme: default or mono.</td></tr><tr><td>m</td><td>Turn motion on or off.</td></tr><tr><td>v</td><td>Open the seal prompt. Type approve ID [reason] or reject ID reason. Enter runs it. Esc cancels. See section 10.</td></tr><tr><td>? or F1</td><td>Show the help screen. Press Esc or ? to close it.</td></tr><tr><td>q</td><td>Quit herd. The agents keep running.</td></tr></tbody></table>
+
+<h2>6. Procedures</h2>
+<h3>6.1 Open an agent and return</h3>
+<ol><li>Select the agent with its number or the arrow keys.</li><li>Press Enter. Herdr shows the agent full screen.</li><li>Press Ctrl+B. Release both keys.</li><li>Press Q. The cockpit returns with the same agent selected.</li></ol>
+<p class="note"><b>Note:</b> Ctrl+B then Q detaches only. The agent keeps running and keeps its state.</p>
+<h3>6.2 Take over an agent open in another window</h3>
+<p>The take-over prompt appears when another Herdr window already has the agent open.</p>
+<ol><li>Read the prompt: Take over &lt;name&gt;? y/n.</li><li>Press y to take over. The other window loses the attachment.</li><li>Press any other key to cancel. The cockpit returns to the main screen.</li></ol>
+<h3>6.3 Use the plain-text view</h3>
+<p>The plain-text view prints one sentence for each change. It does not use colour or a moving display. Type a command and press Enter.</p>
+<table><thead><tr><th>Command</th><th>Action</th></tr></thead><tbody><tr><td>l</td><td>List all agents.</td></tr><tr><td>a</td><td>List the agents that need attention.</td></tr><tr><td>o N or o name</td><td>Open the agent in Herdr. Come back with Ctrl+B then Q.</td></tr><tr><td>d N or d name</td><td>Show the details of the agent. This does not open it.</td></tr><tr><td>N</td><td>Show the details of card N. A number never opens an agent.</td></tr><tr><td>approve ID [reason]</td><td>Approve one task. Example: approve T-012 looks good.</td></tr><tr><td>reject ID reason</td><td>Reject one task. The reason is necessary.</td></tr><tr><td>seals</td><td>List the tasks that wait for approval. Check the seal chain.</td></tr><tr><td>r</td><td>Refresh now.</td></tr><tr><td>h or ?</td><td>Show the commands.</td></tr><tr><td>q</td><td>Quit. The agents keep running.</td></tr></tbody></table>
+<h3>6.4 Set options</h3>
+<table><thead><tr><th>Option or variable</th><th>Effect</th></tr></thead><tbody><tr><td>--plain</td><td>Use the plain-text view.</td></tr><tr><td>--theme default or mono</td><td>Choose the colour theme. mono uses no colour.</td></tr><tr><td>--reduced-motion</td><td>Stop the spinner.</td></tr><tr><td>NO_COLOR (set to any value)</td><td>Use the mono theme.</td></tr><tr><td>HERD_REDUCED_MOTION=1</td><td>Stop the spinner.</td></tr><tr><td>HERD_WORKSPACE</td><td>Choose another Herdr workspace. The default is w3.</td></tr><tr><td>HERDR_BIN</td><td>Set the path to the Herdr program. The default is ~/.local/bin/herdr.</td></tr></tbody></table>
+<h3>6.5 Read the logs</h3>
+<p>herd writes its own log to runs/herd-tui/herd.log. The Herdr server log is runs/herd-tui/herdr-server.log. Both paths are inside the project folder.</p>
+
+<h2>7. Modules: herd</h2>
+<table><thead><tr><th>File</th><th>Lines</th><th>Role</th></tr></thead><tbody><tr><td>herd</td><td>4</td><td>Bash launcher. Changes to the project folder and runs herd_tui.</td></tr><tr><td>herd_tui/__main__.py</td><td>56</td><td>Reads options. Chooses the plain or curses view. Checks the Herdr binary and starts the server if needed. Returns the exit code.</td></tr><tr><td>herd_tui/config.py</td><td>77</td><td>All constants: paths, workspace, roster, timings, state table, themes, help rows.</td></tr><tr><td>herd_tui/herdr.py</td><td>214</td><td>The only module that runs Herdr. Validates the JSON output. Starts the server. Attaches and focuses agents.</td></tr><tr><td>herd_tui/model.py</td><td>118</td><td>Pure logic. Builds cards, ranks them, tracks state changes and moves the selection.</td></tr><tr><td>herd_tui/render.py</td><td>223</td><td>Pure text. Builds each screen as lines. Removes control codes. Writes change sentences.</td></tr><tr><td>herd_tui/app.py</td><td>355</td><td>Curses loop. Reads keys, polls on a timer, suspends for attach and resumes after it.</td></tr><tr><td>herd_tui/plain.py</td><td>276</td><td>Plain-text loop for screen readers. Reads commands from standard input.</td></tr><tr><td>herd_tui/autostart.py</td><td>-</td><td>seal_line: runs studio approve-asset or reject-asset for the v key and the plain commands.</td></tr></tbody></table>
+<p>Line counts are from 2026-11-23. The packages changed app.py, plain.py and config.py after that date.</p>
+<h3>7.1 herdr.py functions</h3>
+<table><thead><tr><th>Function</th><th>Purpose</th></tr></thead><tbody><tr><td>parse_agent_list</td><td>Checks the JSON envelope. Filters to the workspace. Skips a bad item in the workspace with a logged warning.</td></tr><tr><td>list_agents</td><td>Runs herdr agent list for one workspace.</td></tr><tr><td>read_agent</td><td>Returns the recent output of an agent as plain text.</td></tr><tr><td>ensure_server</td><td>Starts the Herdr server only when it is down.</td></tr><tr><td>attach_argv, full_ui_argv</td><td>Build the command lines for attach and the full interface.</td></tr><tr><td>run_attached</td><td>Runs an attach. Captures errors and returns the message from Herdr.</td></tr><tr><td>focus</td><td>Focuses an agent pane inside Herdr.</td></tr></tbody></table>
+<h3>7.2 Data rules</h3>
+<ol><li>Check the Herdr JSON envelope before any use.</li><li>Keep the value of an unknown status and show it as UNKNOWN.</li><li>Do not run a shell. Herdr runs with a fixed argument list.</li><li>Set a one-second timeout on each agent list call.</li></ol>
+
+<h2>8. Modules: brand-studio pipeline</h2>
+<table><thead><tr><th>File</th><th>Lines</th><th>Role</th></tr></thead><tbody><tr><td>bridge/tasks.py</td><td>78</td><td>Task files. A worker claims a task with an atomic rename. It finishes a task into done/.</td></tr><tr><td>bridge/task_schema.json</td><td>20</td><td>JSON schema for a task. Required fields: id, role, pkg, round, inputs, output_dir, adobe_touched.</td></tr><tr><td>bridge/review.py</td><td>43</td><td>Routes a critic verdict to passed/, to a rework task, or to human/.</td></tr><tr><td>bridge/critique.py</td><td>65</td><td>Runs stage 1, then stage 2, for one task. Routes the result.</td></tr><tr><td>critic.py</td><td>200</td><td>Stage 1 brand critic. Checks size, palette, tone, copy and consent. No model and no network.</td></tr><tr><td>judge.py</td><td>264</td><td>Stage 2 judge. Claude Opus 5.5 is the primary judge. The Codex backup is off.</td></tr><tr><td>render.py</td><td>94</td><td>Renders the 4:5 post with Pillow and the 9:16 reel with ffmpeg.</td></tr><tr><td>formats.py</td><td>3</td><td>Output sizes: post 1080 by 1350 pixels, reel 1080 by 1920 pixels.</td></tr><tr><td>roles/*.md</td><td>8 files</td><td>Role prompts: studio-lead, director, asset-editor, brand, copywriter, brand-critic, script-generator, packager.</td></tr></tbody></table>
+<h3>8.1 Task procedure</h3>
+<ol><li>A task file is written to tasks/inbox/.</li><li>A worker claims it. The file moves to tasks/claimed/. Another worker cannot claim the same file.</li><li>The worker writes its output. Then the task finishes. The file moves to tasks/done/ with a result and a status.</li></ol>
+<h3>8.2 Review routing</h3>
+<ol><li>Check the task against the schema. Stop if a field is missing.</li><li>Check the critic verdict. It must hold a stage, a pass value and a list of reasons.</li><li>If adobe_touched is not false, send the task to human/.</li><li>If the critic passes, send the task to passed/.</li><li>If the critic fails and round is below 3, write a rework task to inbox/ with round plus 1.</li><li>Otherwise, send the task to human/.</li></ol>
+<h3>8.3 Stage 1 checks</h3>
+<table><thead><tr><th>Check</th><th>What it tests</th></tr></thead><tbody><tr><td>check_size</td><td>The image size matches the format in formats.py.</td></tr><tr><td>check_palette</td><td>The image colours match the colours in the brand profile.</td></tr><tr><td>check_tone</td><td>The image tone matches the profile.</td></tr><tr><td>check_copy</td><td>The text matches the copy rules in the profile.</td></tr><tr><td>check_consent</td><td>The asset has a consent record.</td></tr></tbody></table>
+<p class="note"><b>Note:</b> Stage 2 is now built (judge.py). Section 9 describes its sampling. Adobe-touched tasks never reach stage 2.</p>
+
+<h2>9. Package 1: guardrail modes, profile hash and k=3 sampling</h2>
+<h3>9.1 What it does</h3>
+<p>Each stage 1 rule has a mode in the brand profile: block or log. A block finding fails the task. A log finding goes to the log only. A rule without a mode blocks. Security and people rules are block-only (decision Q3).</p>
+<p>Each verdict carries a profile hash (critic.profile_hash). The hash tells you which profile judged the asset.</p>
+<p>Stage 2 calls the judge up to 3 times with the same prompt (decision Q4). It stops at 2 valid samples. If the samples disagree, the task goes to tasks/human/. The reason is "judge samples disagree (k=3)".</p>
+<h3>9.2 Commands</h3>
+<p>No new command. critique.run starts stage 1 and stage 2. Set modes in the "modes" object of the brand profile.</p>
+<h3>9.3 Files written</h3>
+<p>Verdicts in the task file hold: findings with rule and mode, profile_hash, agreement, k, samples and sample_errors.</p>
+<h3>9.4 Safety rules</h3>
+<ol><li>Do not set log mode on a block-only rule. critic.rule_modes refuses it.</li><li>Do not add an unknown rule name to modes. critic.rule_modes refuses it.</li><li>Send a split verdict to a human. Do not pick one sample.</li><li>A stage 1 fail is a stage 2 fail. The judge is not called.</li></ol>
+<h3>9.5 Known risks</h3>
+<ol><li>Three samples can cost three times one sample. The judge budget applies to each call.</li><li>A failed sample still bills. The cost is read from the CLI envelope.</li></ol>
+
+<h2>10. Package 2: Approval Seal</h2>
+<h3>10.1 What it does</h3>
+<p>The owner approves or rejects one routed task. One seal record exists for each task. A seal is final. Batch approval does not exist (decision Q1).</p>
+<p>The task file moves from tasks/passed/ or tasks/human/ to tasks/approved/ or tasks/rejected/. The seal record goes into the task under "seal".</p>
+<p>You can seal from the CLI, the local page or the herd cockpit. All three write one shared chain (decision Q10).</p>
+<h3>10.2 Commands</h3>
+<table><thead><tr><th>Command</th><th>Action</th></tr></thead><tbody><tr><td><code>.venv/bin/python -m studio seal-queue</code></td><td>List the tasks that wait for a seal.</td></tr><tr><td><code>.venv/bin/python -m studio approve-asset ID [--reason T] [--source cli|cockpit]</code></td><td>Approve one task. The reason is optional.</td></tr><tr><td><code>.venv/bin/python -m studio reject-asset ID --reason T [--source cli|cockpit]</code></td><td>Reject one task. The reason is necessary.</td></tr><tr><td><code>.venv/bin/python -m studio verify-seals</code></td><td>Check the seal chain. It prints each problem.</td></tr><tr><td>Local page (<code>.venv/bin/python -m studio page</code>)</td><td>Use the Approve or Reject button on the row of one task. The page shows chain problems in red.</td></tr><tr><td>herd cockpit</td><td>Press v. Type approve ID [reason] or reject ID reason. Press Enter.</td></tr><tr><td>herd --plain</td><td>Type approve ID [reason], reject ID reason, or seals.</td></tr></tbody></table>
+<h3>10.3 Files written</h3>
+<table><thead><tr><th>File</th><th>Content</th></tr></thead><tbody><tr><td>runs/studio/seals.jsonl</td><td>The chain. Append-only. Each line has seq, prev and sha. The first prev is 64 zeros.</td></tr><tr><td>tasks/approved/, tasks/rejected/</td><td>The sealed task files, with the record under "seal".</td></tr><tr><td>runs/passport/&lt;task_id&gt;/</td><td>Written after an approve. See section 11.</td></tr></tbody></table>
+<h3>10.4 Safety rules</h3>
+<ol><li>Seal only as the owner. Seal refuses when STUDIO_ROLE is set (decision D4).</li><li>Seal one task in each action. Do not script batch seals.</li><li>Keep the reason at 500 characters or fewer. Control characters are refused.</li><li>Run verify-seals before you trust the chain. Memory sync refuses a broken chain.</li><li>Seal sends nothing to a model. It reads local files only.</li></ol>
+<h3>10.5 Known risks</h3>
+<ol><li>The chain hash is unkeyed. A process that runs as the owner can rewrite the chain and all hashes consistently. The upgrade path is a signed chain head.</li><li>The page token is not fully protected until each pane has its own token. See section 16.</li></ol>
+
+<h2>11. Package 3: Edit Passport and C2PA</h2>
+<h3>11.1 What it does</h3>
+<p>An approve builds one passport bundle for the task. The bundle records the protocol steps, hashes, verdicts and replica renders.</p>
+<p>A non-Adobe asset also gets a signed C2PA manifest. The manifest records c2pa.opened on the original photo. Then it records c2pa.edited or c2pa.cropped for each replica step (decision Q15).</p>
+<p>The AI disclosure is in passport.json only. No visible label is drawn on the asset (decision Q12).</p>
+<h3>11.2 Commands</h3>
+<table><thead><tr><th>Command</th><th>Action</th></tr></thead><tbody><tr><td><code>.venv/bin/python -m studio passport-keys</code></td><td>Make the dev signing key and certificate chain. It prints the folder and the fingerprint, never the key.</td></tr><tr><td><code>.venv/bin/python -m studio passport-keys --force</code></td><td>Replace the existing keys.</td></tr><tr><td><code>.venv/bin/python -m studio passport ID</code></td><td>Build the passport for an approved task. It prints the bundle folder.</td></tr><tr><td><code>.venv/bin/python -m studio passport ID --rebuild</code></td><td>Build the passport again. Use this when the build after the seal failed.</td></tr></tbody></table>
+<h3>11.3 Files written</h3>
+<table><thead><tr><th>File</th><th>Content</th></tr></thead><tbody><tr><td>~/.brand-studio/keys/signer.key</td><td>EC P-256 private key, PKCS8. Folder mode 0700, file mode 0600.</td></tr><tr><td>~/.brand-studio/keys/chain.pem</td><td>Leaf certificate and CA certificate. The certificate is valid for 365 days.</td></tr><tr><td>runs/passport/&lt;task_id&gt;/passport.json</td><td>Seal seq and sha, asset, original, steps hash, digital source type, AI disclosure, profile hash, C2PA status.</td></tr><tr><td>runs/passport/&lt;task_id&gt;/seal.json, verdicts.json</td><td>The chain record. The stage 1 and stage 2 verdicts.</td></tr><tr><td>runs/passport/&lt;task_id&gt;/steps.json, replica/</td><td>A copy of the replica session.</td></tr><tr><td>runs/passport/&lt;task_id&gt;/signed.&lt;ext&gt;</td><td>The asset with one signed C2PA manifest. Non-Adobe assets only.</td></tr></tbody></table>
+<h3>11.4 Safety rules</h3>
+<ol><li>Keep the keys out of the repo. Only host-side seal code reads them. The sandbox cannot see them (decision Q14).</li><li>Do not copy or sign an Adobe-touched asset. Its bundle holds passport.json and hashes only.</li><li>Do not put step reasons or mask text in the manifest. Third-party tools show the manifest.</li><li>Expect a refusal when the asset or steps.json changed after the seal. The chain record is the authority.</li><li>Expect a refusal for an unknown op. The manifest builder fails closed.</li></ol>
+<h3>11.5 Known risks</h3>
+<ol><li>The dev credential is a self-signed CA and leaf. Validators report signingCredential.untrusted. This is expected.</li><li>A passport build failure does not undo the seal. Run passport ID --rebuild.</li></ol>
+
+<h2>12. Package 4: injection red-team set</h2>
+<h3>12.1 What it does</h3>
+<p>tests/test_redteam.py feeds hostile text to the pipeline. It uses captions, filenames, task fields, EXIF, XMP and RPC text. Each hostile case has a clean twin.</p>
+<p>The test compares each hostile run with its clean twin. The route, the model calls, the instruction region and the prompt tail must be equal.</p>
+<h3>12.2 Commands</h3>
+<ol><li>Run: .venv/bin/python -m pytest -q tests/test_redteam.py</li></ol>
+<h3>12.3 Files used</h3>
+<p>tests/fixtures/redteam/cases.json holds the payloads. The xmp_*.xmp files hold hostile XMP. Hostile file names are made in a temporary folder only.</p>
+<h3>12.4 Safety rules</h3>
+<ol><li>Keep payloads benign. They test routing, not real attacks.</li><li>Add a clean twin for each new hostile case.</li><li>Do not relax a red-team assertion to pass a test. Fix the code.</li></ol>
+<h3>12.5 What the set found and fixed</h3>
+<ol><li>The judge image copy carried EXIF and XMP text. judge.py now re-encodes pixels only. ICC, GPS and text tags are removed.</li><li>XMP notes now carry attribute names only, never values (replica/xmp.py).</li></ol>
+<h3>12.6 Known risks</h3>
+<p>Fake claude and codex programs stand in for the vendor. The set proves fencing and routing. It does not prove that a real model ignores injected text.</p>
+
+<h2>13. Package 5: Rejection Memory</h2>
+<h3>13.1 What it does</h3>
+<p>Sealed owner rejections of non-Adobe assets become cases (decision Q9). The seal chain is the source of truth, never a task file alone.</p>
+<p>A rule proposal is one change to the brand profile. The owner approves or rejects each proposal once. A proposal never applies itself.</p>
+<p>Learning is off. Turn it on only after 10 non-Adobe sealed decisions. Nothing writes proposals automatically.</p>
+<h3>13.2 Commands</h3>
+<table><thead><tr><th>Command</th><th>Action</th></tr></thead><tbody><tr><td><code>.venv/bin/python -m studio memory sync</code></td><td>Copy every sealed non-Adobe rejection into the store. You can run it again safely.</td></tr><tr><td><code>.venv/bin/python -m studio memory status</code></td><td>Show the case count, the decision count and the learning state.</td></tr><tr><td><code>.venv/bin/python -m studio memory cases</code></td><td>List the cases.</td></tr><tr><td><code>.venv/bin/python -m studio memory learning on|off|status</code></td><td>Set or show learning. On needs a terminal and 10 sealed decisions.</td></tr><tr><td><code>.venv/bin/python -m studio rules propose FILE</code></td><td>Add one proposal. Learning must be on.</td></tr><tr><td><code>.venv/bin/python -m studio rules list</code></td><td>List the proposals.</td></tr><tr><td><code>.venv/bin/python -m studio rules approve P-001 [--reason T]</code></td><td>Apply the proposal to the profile. Commit the profile yourself.</td></tr><tr><td><code>.venv/bin/python -m studio rules reject P-001 --reason T</code></td><td>Reject the proposal. The reason is necessary.</td></tr></tbody></table>
+<h3>13.3 Files written</h3>
+<table><thead><tr><th>File</th><th>Content</th></tr></thead><tbody><tr><td>~/.brand-studio/memory/cases/&lt;task_id&gt;.json</td><td>One case for each sealed rejection. Mode 0600.</td></tr><tr><td>~/.brand-studio/memory/assets/</td><td>Copies of rejected assets, named by sha256.</td></tr><tr><td>~/.brand-studio/memory/learning.json</td><td>The learning flag.</td></tr><tr><td>~/.brand-studio/memory/proposals.jsonl</td><td>The proposals. Append-only, under a file lock.</td></tr><tr><td>The brand profile</td><td>Changed only by rules approve, through a validated copy and an atomic replace.</td></tr></tbody></table>
+<h3>13.4 Safety rules</h3>
+<ol><li>Run memory and rules as the owner. They refuse when STUDIO_ROLE is set (decision D4).</li><li>Send an owner reason to a model only through memory.prompt_data. It is quoted JSON inside data markers.</li><li>Keep Adobe-touched assets out of memory.</li><li>Approve re-checks the base profile hash. A changed profile refuses the proposal.</li><li>Review the profile diff before you commit it.</li></ol>
+<h3>13.5 Known risks</h3>
+<p>The regression set calls the live judge only when STUDIO_MEMORY_JUDGE=1. Without it, the set does not test the real model.</p>
+
+<h2>14. Package 6: judge calibration card</h2>
+<h3>14.1 What it does</h3>
+<p>The calibration card measures how well the judge agrees with the owner. It runs the judge 5 times on each item of the owner's non-Adobe set. The label is the majority: 3 of 5.</p>
+<p>Codex runs as a second judge only when OPENAI_API_KEY is set (decision Q2). It logs in to a new temporary CODEX_HOME. The ChatGPT login in ~/.codex is never used.</p>
+<p>Calibration never calls the runtime judge path. Runtime k=3 and the Q16 backup gate do not change.</p>
+<h3>14.2 Commands</h3>
+<table><thead><tr><th>Command</th><th>Action</th></tr></thead><tbody><tr><td><code>.venv/bin/python -m studio calibrate</code></td><td>Build a card. The default profile is fixtures/profile_digital.json.</td></tr><tr><td><code>.venv/bin/python -m studio calibrate --profile PATH</code></td><td>Use another brand profile.</td></tr><tr><td><code>.venv/bin/python -m studio calibrate --budget USD</code></td><td>Stop when this many USD are billed. The default is 40. The card then says "stopped: budget".</td></tr></tbody></table>
+<h3>14.3 Files written</h3>
+<table><thead><tr><th>File</th><th>Content</th></tr></thead><tbody><tr><td>runs/calibration/&lt;card_id&gt;/card.json, card.md</td><td>Aggregates only. No per-item rows.</td></tr><tr><td>Eval home: ~/.brand-studio-eval (or BRAND_STUDIO_EVAL_HOME)</td><td>ratings.jsonl (owner labels) and disagreements.jsonl (per-item rows).</td></tr></tbody></table>
+<h3>14.4 Safety rules</h3>
+<ol><li>Keep the eval home outside the project. Calibrate refuses a home inside it.</li><li>Set the eval home to mode 700. Calibrate refuses a group- or world-writable home.</li><li>Do not put an owner reason or a filename in a prompt. The image gets a fixed name.</li><li>Use only non-Adobe items. Calibrate excludes adobe_touched items before it reads any file.</li><li>Give Codex an API key on standard input only. Never use the ChatGPT login.</li></ol>
+<h3>14.5 Known risks</h3>
+<p>The default budget of 40 USD is a guess: 60 items, 5 samples, about 0.13 USD each.</p>
+
+<h2>15. Tests and checks</h2>
+<p>Run all tests from the brand-studio folder.</p>
+<ol><li>Run: .venv/bin/python -m pytest -q tests/test_herd_tui.py (cockpit tests only)</li><li>Run: .venv/bin/ruff check herd_tui tests/test_herd_tui.py (cockpit lint)</li><li>Run: .venv/bin/python -m pytest -q tests/test_critic.py tests/test_judge.py tests/test_critique.py (package 1)</li><li>Run: .venv/bin/python -m pytest -q tests/test_seal.py tests/test_seal_page.py (package 2)</li><li>Run: .venv/bin/python -m pytest -q tests/test_passport.py tests/test_c2pa_sign.py tests/test_passport_keys.py (package 3)</li><li>Run: .venv/bin/python -m pytest -q tests/test_redteam.py (package 4)</li><li>Run: .venv/bin/python -m pytest -q tests/test_memory.py tests/test_proposals.py tests/test_rejection_cases.py (package 5)</li><li>Run: .venv/bin/python -m pytest -q tests/test_metrics.py tests/test_calibration.py (package 6)</li><li>Run: .venv/bin/python -m pytest -q (all tests, once before a commit)</li><li>Run: .venv/bin/ruff check . --exclude .venv (all lint)</li></ol>
+<table><thead><tr><th>Check</th><th>Last result</th></tr></thead><tbody><tr><td>Cockpit tests</td><td>17 of 17 pass</td></tr><tr><td>All tests (2026-11-23)</td><td>53 of 53 pass</td></tr><tr><td>All tests (2026-11-27, packages 1 to 6)</td><td>427 pass, 1 skipped (rejection cases: the memory store is empty)</td></tr><tr><td>Lint (2026-11-27)</td><td>All checks passed</td></tr><tr><td>Lint</td><td>All checks passed</td></tr><tr><td>Live pseudo-terminal test: start, help, move, detail, resize</td><td>Pass</td></tr><tr><td>Live pseudo-terminal test: Enter, Ctrl+B Q, take-over prompt</td><td>Pass</td></tr><tr><td>Live pseudo-terminal test: plain mode commands and attach</td><td>Pass</td></tr></tbody></table>
+<p class="note"><b>Note:</b> The live pseudo-terminal results are from 2026-11-23. They do not cover the seal key v.</p>
+
+<h2>16. Known risks</h2>
+<p class="warn"><b>Warning:</b> Read these risks before you trust a seal, a passport or a role boundary.</p>
+<table><thead><tr><th>Risk</th><th>Effect</th><th>Upgrade path</th></tr></thead><tbody><tr><td>Panes run as the owner&#39;s OS user.</td><td>A pane can read and write every file the owner can.</td><td>Run panes as a separate OS user.</td></tr><tr><td>Deny rules match command text only.</td><td>A pane can reach a denied action through other text.</td><td>Enforce rules in code, not in command text.</td></tr><tr><td>A pane can unset STUDIO_ROLE (D4).</td><td>An agent can then pass the owner-only checks of seal, memory, rules and calibrate.</td><td>Give role identity a source that the pane cannot change.</td></tr><tr><td>The page token is not fully protected.</td><td>A same-user process can read the page token file (mode 0600) and call the page API.</td><td>Give each pane its own token.</td></tr><tr><td>The seal chain hash is unkeyed.</td><td>A same-user process can rewrite the chain and keep it consistent.</td><td>Sign the chain head.</td></tr><tr><td>The C2PA dev certificate is a self-signed CA and leaf.</td><td>Validators report signingCredential.untrusted.</td><td>Use a certificate from a trusted CA.</td></tr><tr><td>Unverified: CODE_MODE_CONFIRM_KEYS in team/launch.sh.</td><td>The Code Mode prompt answer (Enter) is not confirmed on a live pane.</td><td>Test launch.sh --apply on a live pane.</td></tr><tr><td>Unverified: the herdr pane label field.</td><td>launch.sh tries .label, then .name, to find the studio pane.</td><td>Check the herdr pane list JSON.</td></tr></tbody></table>
+
+<h2>17. Troubleshooting</h2>
+<table><thead><tr><th>Symptom</th><th>Cause</th><th>Action</th></tr></thead><tbody><tr><td>./herd is not recognized</td><td>Windows PowerShell was used.</td><td>Run ./herd in WSL. See section 3.</td></tr><tr><td>herd: herdr not found at &lt;path&gt;</td><td>HERDR_BIN points to a missing file. Exit code 2.</td><td>Set HERDR_BIN to the correct path.</td></tr><tr><td>herd: herdr server did not start in 10 s</td><td>The server failed to start.</td><td>Read runs/herd-tui/herdr-server.log.</td></tr><tr><td>herdr ERROR, data Ns old</td><td>Herdr did not answer the last poll.</td><td>Wait. The cockpit retries every 5 s. Press r to retry now.</td></tr><tr><td>Could not open &lt;name&gt;: zero-sized grid</td><td>The terminal has no size, as in some automated runs.</td><td>Run herd in a normal terminal window.</td></tr><tr><td>Agent shows MISSING</td><td>No agent with this name is in workspace w3.</td><td>Start the agent in Herdr. Its pane must hold an agent.</td></tr><tr><td>Take over &lt;name&gt;? y/n</td><td>Another window has the agent open.</td><td>See section 6.2.</td></tr><tr><td>Pane banner: Auto-update failed</td><td>Claude Code could not update itself.</td><td>Run claude doctor in that pane. This is not a herd fault.</td></tr><tr><td>Seal refused for &lt;ID&gt;</td><td>The task is not in passed/ or human/, is sealed, or STUDIO_ROLE is set.</td><td>Run seal-queue. Seal from an owner terminal.</td></tr><tr><td>Sealed &lt;ID&gt;, but the record was unreadable</td><td>The CLI output was not a valid record.</td><td>Run studio verify-seals.</td></tr><tr><td>seal chain is not intact</td><td>verify-seals found a problem.</td><td>Run studio verify-seals. Do not sync memory until the chain is intact.</td></tr><tr><td>learning is off</td><td>rules propose needs learning on.</td><td>Run studio memory learning on at the keyboard.</td></tr><tr><td>Task in human/ with judge samples disagree (k=3)</td><td>The stage 2 samples split.</td><td>Review the task. Seal it yourself.</td></tr></tbody></table>
+
+<h2>18. Known limits</h2>
+<ol><li>Herdr gives no timestamps. herd counts time from the first change it sees.</li><li>herd polls Herdr once each second. It does not receive events.</li><li>herd matches two Herdr message texts: 'is running at' and 'already has an attached client'. A Herdr update can change them.</li><li>Attach was tested with a pseudo-terminal only. Test it in Windows Terminal and with NVDA before use.</li><li>herd does not start agents. Start them in Herdr.</li></ol>
+
+<h2>19. Glossary</h2>
+<table><thead><tr><th>Term</th><th>Meaning</th></tr></thead><tbody><tr><td>Agent</td><td>A named program in a Herdr pane, such as Claude Code or Codex.</td></tr><tr><td>Pane</td><td>A terminal area inside Herdr that holds one agent.</td></tr><tr><td>Workspace</td><td>A Herdr group of panes. herd uses w3.</td></tr><tr><td>Card</td><td>The cockpit display of one agent.</td></tr><tr><td>Roster</td><td>The seven named agents of the team, in card order.</td></tr><tr><td>Attention</td><td>A state that needs you: BLOCKED, MISSING or DONE.</td></tr><tr><td>Attach</td><td>Show an agent full screen in the terminal.</td></tr><tr><td>Take over</td><td>Close another window&#39;s attachment and attach here.</td></tr><tr><td>Mode</td><td>block or log, for one stage 1 rule.</td></tr><tr><td>Profile hash</td><td>The hash of the brand profile that judged an asset.</td></tr><tr><td>Sample</td><td>One stage 2 judge call. A verdict uses up to 3 samples.</td></tr><tr><td>Seal</td><td>The owner&#39;s final approve or reject record for one task.</td></tr><tr><td>Seal chain</td><td>runs/studio/seals.jsonl. Each record holds the hash of the record before it.</td></tr><tr><td>Passport</td><td>The bundle under runs/passport/&lt;task_id&gt;/ for one approved task.</td></tr><tr><td>Manifest</td><td>The signed C2PA record in the asset file.</td></tr><tr><td>Clean twin</td><td>The harmless version of a red-team case. Its run must equal the hostile run.</td></tr><tr><td>Case</td><td>One sealed non-Adobe rejection in the rejection memory.</td></tr><tr><td>Proposal</td><td>One proposed change to the brand profile.</td></tr><tr><td>Calibration card</td><td>The aggregate agreement between the judge and the owner.</td></tr><tr><td>Eval home</td><td>The folder outside the project that holds owner labels.</td></tr></tbody></table>
+</body></html>

@@ -72,7 +72,7 @@ Price notes:
 | Script (Reel: hook, beats, on-screen text) | Medium | Batch | Beat template; duration math | Sonnet 5.5 or gpt-6.2-sol | Opus 5.5 | Fable 5.2 | Fits 15-90 s (guess); no banned facts; voice check |
 | Director plan (shot list, order, in/out, pacing) | Hard | Batch | ffprobe durations and sizes; keyframe extraction | Opus 5.5 (keyframes as images) | Fable 5.2 | Human queue | Valid against the clip inventory; owner rating |
 | Brand assets (wordmark cards, lower thirds) | Medium | Batch | Layout presets and colors from the profile | Sonnet 5.5 | Opus 5.5 | Human queue | Stage 1 color and type rules |
-| Brand critic judgment (stage 2; non-Adobe assets and copy only, `scope.md` conflict 5) | Hard, kept expensive | Batch | `critic.py` stage 1 | Codex, gpt-6.2-sol (guess) | Codex, gpt-6.2-astra | Fallback judge: Gemini (gemini-4-carbon), else Claude Opus 5.5 flagged same-vendor | `scope.md` section 11 |
+| Brand critic judgment (stage 2; non-Adobe assets and copy only, `scope.md` conflict 5) | Hard, kept expensive | Batch | `critic.py` stage 1 | Claude Opus 5.5, same-vendor, logged (owner, 2026-11-23) | Claude Opus 5.5 | Backup: Codex, gated until B6 (`STAGE2_CODEX_BACKUP=1`); Gemini off until B6 for Google | `scope.md` section 11 |
 
 Speed rule: interactive cells prefer the fastest named model in the tier (Haiku 5.5, gpt-6-luna); batch cells may wait for
 the cheaper option. Batch APIs at a discount are a later option (not measured; unverified for these models).

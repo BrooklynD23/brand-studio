@@ -7,3 +7,7 @@ __pycache__/
 runs/
 keys/
 .impeccable/
+# demo run data (package 8): tasks, generated clips, settings lock
+tasks/
+sources/demo/
+config/.studio.json.lock

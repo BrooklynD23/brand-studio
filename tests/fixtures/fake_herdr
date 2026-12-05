@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Fake herdr for tests: records each call (one line, args joined by spaces) to $FAKE_HERDR_LOG and replays
+# canned output. Never talks to a real Herdr server.
+#   FAKE_AGENT_LIST    file with the "agent list" JSON
+#   FAKE_PANE_LIST     file with the "pane list" JSON (default: no panes)
+#   FAKE_PROMPT=1      the Code Mode first-start prompt is on screen after start
+#   FAKE_PROMPT_STAYS=1  the prompt is still up after keys were sent
+printf '%s\n' "$*" >> "${FAKE_HERDR_LOG:?}"
+PROMPT="? Yes, turn on Code Mode"
+case "$1 $2" in
+  "agent list") cat "${FAKE_AGENT_LIST:?}" ;;
+  "pane list") if [[ -n "${FAKE_PANE_LIST:-}" ]]; then cat "$FAKE_PANE_LIST"; else echo '{"result":{"panes":[]}}'; fi ;;
+  "pane split")
+    n=$(grep -c '^pane split' "$FAKE_HERDR_LOG")
+    printf '{"result":{"pane":{"pane_id":"w3:p9%s"}}}\n' "$n" ;;
+  "pane wait-output") [[ "${FAKE_PROMPT:-0}" == 1 ]] || { echo '{"error":{"message":"timeout"}}' >&2; exit 1; } ;;
+  "pane read")
+    if [[ " $* " == *" detection "* ]]; then
+      [[ "${FAKE_PROMPT_STAYS:-0}" == 1 ]] && echo "$PROMPT"
+    else
+      [[ "${FAKE_PROMPT:-0}" == 1 ]] && echo "$PROMPT"
+    fi
+    exit 0 ;;
+  "agent prompt")  # real herdr 2026-12: --timeout is only valid with --wait
+    if [[ " $* " == *" --timeout "* && " $* " != *" --wait "* ]]; then echo "--timeout requires --wait" >&2; exit 2; fi ;;
+  "agent start")
+    if [[ "${FAKE_PROMPT:-0}" == 1 ]]; then echo '{"error":{"code":"agent_not_ready"}}' >&2; exit 1; fi ;;
+esac
+exit 0
