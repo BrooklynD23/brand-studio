@@ -278,3 +278,36 @@ def test_unsigned_reel_record_routes_human(tmp_path, marker, monkeypatch):
     assert p == tmp_path / "tasks/human/T-001.json"
     assert read(p)["reasons"][0].startswith("video refused: reel record")
     assert not marker.exists()
+
+
+def _stored(root: Path, result: dict) -> None:
+    (root / "tasks" / "done").mkdir(parents=True, exist_ok=True)
+    t = {**reel_task(), "status": "done", "result": result}
+    (root / "tasks" / "done" / "T-001.json").write_text(json.dumps(t))
+    raw = json.loads((ROOT / "fixtures" / "profile_digital.json").read_text())
+    (root / "fixtures").mkdir(exist_ok=True)
+    (root / "fixtures" / "p.json").write_text(json.dumps({**raw, "video": {"duration_s": [0, 90]}}))
+
+
+def test_critique_op_takes_asset_from_stored_result(tmp_path, marker, monkeypatch):
+    """Regression (live demo 2026-12-04): the critic's prompt names only the task id; critique.run raised
+    'stage 2 needs an image or text' instead of judging the reel the task's result points to."""
+    from studio.registry import REGISTRY
+    op = next(o for o in REGISTRY if o.name == "critique.run")
+    claude_says(monkeypatch, {"pass": True, "reasons": ["on brand"]})
+    make_reel(tmp_path)
+    _stored(tmp_path, {"reel": "runs/demo/reel.mp4"})
+    out = op.fn(tmp_path, {"task_id": "T-001", "profile": "fixtures/p.json"})
+    assert out == {"path": "tasks/passed/T-001.json"}
+    assert read(tmp_path / out["path"])["critic"]["asset"]["path"] == "runs/demo/reel.mp4"
+
+
+@pytest.mark.parametrize("bad", ["../outside.mp4", "/etc/passwd", 7])
+def test_critique_op_refuses_unsafe_stored_result_path(tmp_path, marker, monkeypatch, bad):
+    from studio.registry import REGISTRY
+    op = next(o for o in REGISTRY if o.name == "critique.run")
+    _stored(tmp_path, {"reel": bad})
+    with pytest.raises(ValueError):
+        op.fn(tmp_path, {"task_id": "T-001", "profile": "fixtures/p.json"})
+    assert not marker.exists()
+

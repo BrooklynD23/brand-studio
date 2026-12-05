@@ -22,6 +22,7 @@ from studio.constants import (
     REEL_MAX_CARDS,
     REEL_MAX_SHOTS,
     REPLICA_REL,
+    RESULT_ASSET_KEYS,
     RUNS_REL,
 )
 
@@ -139,9 +140,24 @@ def _critique(root: Path, a: dict) -> dict:
         if e.name != "bridge.critique":
             raise
         raise ValueError("bridge.critique is not available yet (module bridge/critique.py missing)") from None
-    path = critique.critique_task(root, _load_task(root, a["task_id"]), _profile(root, a["profile"]), image=_opt(root, a.get("image")),
+    task = _load_task(root, a["task_id"])
+    image = _opt(root, a.get("image"))
+    if image is None and a.get("text") is None:
+        image = _stored_asset(root, task)
+    path = critique.critique_task(root, task, _profile(root, a["profile"]), image=image,
                                   text=a.get("text"), asset=a.get("asset"))
     return {"path": _rel(root, path)}
+
+
+def _stored_asset(root: Path, task: dict) -> Path | None:
+    """The asset the task's own (host-stored) result names, so a critic prompted with only a task id can judge it."""
+    result = task.get("result") if isinstance(task.get("result"), dict) else {}
+    for key in RESULT_ASSET_KEYS:
+        if key in result:
+            if not isinstance(result[key], str):
+                raise ValueError(f"task {task['id']} result.{key} is not a path")
+            return _p(root, result[key])  # same root, ".." and symlink checks as any op input
+    return None
 
 
 def _claim(root: Path, a: dict) -> dict:

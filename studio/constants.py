@@ -137,6 +137,7 @@ REEL_PRESET = "veryfast"
 CAPTION_BOTTOM = 360  # px above the frame bottom: clear of the Reels UI
 CAPTION_TAGS = ("Cc", "Cf")  # control and format chars (NUL, RTL override, zero-width) are refused
 REEL_SHEET_FILE = "contact_sheet.png"  # in the passport bundle
+RESULT_ASSET_KEYS = ("reel", "image")  # critique.run with no image/text judges the stored task result's asset
 REEL_KEY_FILE = "reel_hmac.key"  # under KEYS_DIR_PARTS: host-only HMAC key for runs/reels records
 REEL_KEY_BYTES = 32
 REEL_HMAC_FIELD = "hmac"
