@@ -17,7 +17,7 @@ _LIST = "herdr agent list"
 _NAME = re.compile(config.NAME_RE)
 _REQUIRED = ("name", "agent_status", "pane_id")
 PROMPT_TIMEOUT_MS = 15000  # herdr agent prompt --timeout
-_PANE_ID = re.compile(r"w[0-9]+:p[0-9]+")  # herdr pane id, e.g. w3:p4
+_PANE_ID = re.compile(r"w[0-9A-Za-z]+:p[0-9A-Za-z]+")  # herdr pane id, e.g. w3:p4 or w3:pB
 
 
 class HerdrError(RuntimeError):

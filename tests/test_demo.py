@@ -301,7 +301,8 @@ def test_pause_mid_run_waits_only_abort_ends(env, monkeypatch, state, want):
         real_sleep(s)
 
     monkeypatch.setattr(demo.time, "sleep", sleep)
-    out = _run(env, max_min=0.002)
+    # aborted must end the run at once: give it a long deadline so a slow poll cannot turn it into a timeout
+    out = _run(env, max_min=1 if want == "aborted" else 0.002)
     assert out.status == want
 
 
@@ -332,3 +333,10 @@ def test_herdr_prompt_refuses_bad_pane_id(env, pane):
     with pytest.raises(herdr.HerdrError, match="pane"):
         herdr.prompt(pane, "hi", herdr_bin=str(FAKE))
     assert _calls(env) == []
+
+
+@pytest.mark.parametrize("pane", ["w3:pA", "w3:pB", "w12:p1f"])
+def test_herdr_prompt_accepts_letter_pane_ids(env, pane):
+    """Regression: live herdr names split panes w3:pA, w3:pB, ...; digits-only refused them as busy forever."""
+    herdr.prompt(pane, "hi", herdr_bin=str(FAKE))
+    assert [p.split()[2] for p in _prompts(env)] == [pane]

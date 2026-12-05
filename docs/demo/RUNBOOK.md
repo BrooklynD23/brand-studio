@@ -1,5 +1,8 @@
 # Demo runbook: brief to sealed, passported 9:16 Reel (package 8)
 
+> Run every command from the `brand-studio/` folder in your own WSL shell, never inside an agent pane.
+> After `./herd` starts, wait until the cockpit shows all 7 agents (none STARTING or MISSING) before `studio demo start`. Starting the missing panes takes about 1 minute per agent.
+
 Source: docs/plans/video-demo-plan.md sections 11, 13, 14 and 16. Section 16 (owner answers) wins over older defaults.
 Style: ASD-STE100. Each step is one action.
 
