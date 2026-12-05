@@ -21,6 +21,8 @@ case "$1 $2" in
       [[ "${FAKE_PROMPT:-0}" == 1 ]] && echo "$PROMPT"
     fi
     exit 0 ;;
+  "agent prompt")  # real herdr 2026-12: --timeout is only valid with --wait
+    if [[ " $* " == *" --timeout "* && " $* " != *" --wait "* ]]; then echo "--timeout requires --wait" >&2; exit 2; fi ;;
   "agent start")
     if [[ "${FAKE_PROMPT:-0}" == 1 ]]; then echo '{"error":{"code":"agent_not_ready"}}' >&2; exit 1; fi ;;
 esac

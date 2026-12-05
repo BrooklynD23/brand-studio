@@ -131,8 +131,8 @@ def test_nudge_text_contains_no_task_fields(env):
     assert demo.nudge(task, agents, str(FAKE)) == "sent"
     assert demo.nudge(task, agents, str(FAKE), critic=True) == "sent"
     calls = _prompts(env)
-    assert calls[0] == f"agent prompt w3:p3 {DEMO_NUDGE.format(task_id='T-103')} --timeout 15000"
-    assert calls[1] == f"agent prompt w3:p7 {DEMO_CRITIC_NUDGE.format(task_id='T-103')} --timeout 15000"
+    assert calls[0] == f"agent prompt w3:p3 {DEMO_NUDGE.format(task_id='T-103')}"
+    assert calls[1] == f"agent prompt w3:p7 {DEMO_CRITIC_NUDGE.format(task_id='T-103')}"
     assert not any("IGNORE" in c or "reel" in c for c in calls)
 
 
@@ -169,7 +169,7 @@ def test_critic_nudged_for_finished_reel_only_once(env):
     out = _run(env, max_min=0.002)
     assert out.status == "timeout"
     critic = [p for p in _prompts(env) if "w3:p7" in p]
-    assert critic == [f"agent prompt w3:p7 {DEMO_CRITIC_NUDGE.format(task_id='T-105')} --timeout 15000"]
+    assert critic == [f"agent prompt w3:p7 {DEMO_CRITIC_NUDGE.format(task_id='T-105')}"]
 
 
 def test_reworked_reel_not_sent_to_critic_again(env):

@@ -143,7 +143,9 @@ def prompt(pane_id: str, text: str, *, timeout_ms: int = PROMPT_TIMEOUT_MS, herd
     """Submit one prompt to an agent pane (herdr agent prompt). herdr rejects it when the agent is blocked."""
     if not _PANE_ID.fullmatch(pane_id):
         raise HerdrError(f"herdr agent prompt: bad pane id {pane_id[:40]!r}")
-    run("agent", "prompt", pane_id, text, "--timeout", str(timeout_ms),
+    # herdr accepts --timeout only with --wait; submit without waiting so a retry never sends a prompt twice.
+    # The process timeout below still bounds a hung herdr call.
+    run("agent", "prompt", pane_id, text,
         timeout=timeout_ms / 1000 + config.CMD_TIMEOUT_S, herdr_bin=herdr_bin)
 
 
